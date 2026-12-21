@@ -1,0 +1,7 @@
+[runtime]
+dlthub_telemetry = false
+log_level = "WARNING"
+
+[normalize]
+# the raw layer keeps columns as delivered, nested structures are not unpacked
+max_nesting = 0

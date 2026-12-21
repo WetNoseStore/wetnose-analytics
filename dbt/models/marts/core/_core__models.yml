@@ -1,0 +1,164 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: >
+      One row per order, all statuses. Margin waterfall from `int_orders__economics`, order sequence
+      per customer, delivery performance. Filter on `is_valid_order` for customer order counts.
+    config:
+      tags: [finance]
+    columns:
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: ordered_at
+        description: Order time, UTC.
+      - name: order_date
+        description: Order date, America/New_York.
+      - name: order_month
+        description: First day of the order month.
+      - name: order_status
+        description: '{{ doc("col_order_status") }}'
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [processing, shipped, completed, cancelled, returned]
+      - name: is_valid_order
+        description: '{{ doc("col_is_valid_order") }}'
+      - name: subscription_id
+        description: Generating subscription.
+      - name: is_subscription_order
+        description: Order created by a subscription, including its first order.
+      - name: warehouse_id
+        description: Shipping fulfillment center.
+      - name: promo_code
+        description: Applied promo code.
+      - name: payment_method
+        description: Payment method.
+      - name: shipping_state
+        description: Shipping state.
+      - name: currency_code
+        description: Order currency, always USD; enforced in `int_orders__economics`.
+      - name: line_count
+        description: Order lines.
+      - name: units
+        description: Units.
+      - name: estimated_delivery_date
+        description: Promised delivery date.
+      - name: delivered_at
+        description: Delivery time, UTC.
+      - name: delivery_days
+        description: Calendar days from order to delivery, New York dates.
+      - name: is_late
+        description: Delivered after the promised date; null until delivered.
+      - name: gmv_usd
+        description: Gross merchandise value, USD.
+      - name: discount_usd
+        description: Cleaned discount, USD.
+      - name: shipping_revenue_usd
+        description: Shipping paid by the customer, USD.
+      - name: net_revenue_usd
+        description: '{{ doc("col_net_revenue") }}'
+      - name: refunds_usd
+        description: Customer refunds, USD.
+      - name: return_count
+        description: Return requests.
+      - name: cogs_usd
+        description: COGS net of restocked units, USD.
+      - name: cm1_usd
+        description: '{{ doc("col_cm1") }} Null when COGS is unknown.'
+      - name: shipping_cost_usd
+        description: Carrier and packaging, USD.
+      - name: fulfillment_cost_usd
+        description: Pick and pack, USD.
+      - name: payment_fee_usd
+        description: Payment processing, USD.
+      - name: return_logistics_usd
+        description: Return label and handling, USD.
+      - name: cm2_usd
+        description: '{{ doc("col_cm2") }} Null when costs are missing.'
+      - name: cm2_pct
+        description: CM2 / net revenue.
+      - name: has_missing_costs
+        description: Excluded from margin metrics.
+      - name: is_discount_recalculated
+        description: Discount recalculated from the promo code.
+      - name: is_items_mismatch
+        description: Line total differs from the order header.
+      - name: order_number
+        description: Sequence of the customer's valid orders by time, starting at 1; null for cancelled orders.
+      - name: is_first_order
+        description: The customer's first valid order.
+
+  - name: dim_customers
+    description: >
+      One row per signup, with first-order attributes, lifetime value, activity and churn status.
+      `is_customer` marks signups with at least one valid order. Activity windows come from
+      `var('active_window_days')` and `var('churn_window_days')` (provisional, D-017).
+    columns:
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests: [unique, not_null]
+      - name: signed_up_at
+        description: Signup time as recorded, UTC.
+      - name: signup_date
+        description: Signup date, America/New_York; moved to the first order date when the order is earlier.
+      - name: is_signup_date_adjusted
+        description: Signup date was moved to the first order date.
+      - name: is_future_signup
+        description: Recorded signup time is in the future.
+      - name: is_pre_launch_signup
+        description: Recorded signup date is before the store launch.
+      - name: acquisition_channel
+        description: '{{ doc("col_acquisition_channel") }}'
+      - name: acquisition_channel_raw
+        description: Raw channel value, lowercased and trimmed.
+      - name: utm_campaign
+        description: Normalized acquisition campaign.
+      - name: is_customer
+        description: Has at least one valid order.
+      - name: first_order_date
+        description: Date of the first valid order.
+      - name: cohort_month
+        description: First day of the first-order month.
+      - name: second_order_date
+        description: Date of the second valid order.
+      - name: last_order_date
+        description: Date of the latest valid order.
+      - name: valid_order_count
+        description: Valid orders.
+      - name: first_order_promo_code
+        description: Promo code on the first order.
+      - name: is_first_order_subscription
+        description: First order was a subscription order.
+      - name: first_order_warehouse_id
+        description: Fulfillment center of the first order.
+      - name: lifetime_net_revenue_usd
+        description: Σ (net revenue − refunds) across valid orders, USD.
+      - name: lifetime_cm2_usd
+        description: Σ CM2 across valid orders with complete costs, USD.
+      - name: subscription_count
+        description: Subscriptions ever started.
+      - name: has_active_subscription
+        description: Has an active or paused subscription.
+      - name: days_since_last_order
+        description: Days from the last valid order to today, New York dates.
+      - name: days_to_first_order
+        description: Days from signup to the first valid order.
+      - name: days_to_second_order
+        description: Days from the first to the second valid order.
+      - name: is_activated_30d
+        description: First valid order within 30 days of signup.
+      - name: is_active
+        description: Valid order within the active window, or an active or paused subscription.
+      - name: churned_at
+        description: Last order date for customers past the churn window without an active subscription; null otherwise.

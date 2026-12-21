@@ -1,0 +1,48 @@
+# Environment setup
+
+## Local (no cloud)
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh   # environment manager
+cp .env.example .env                               # fill in ANALYTICS_DB_URI and Supabase keys
+make setup
+make elt        # sources -> data/wetnose.duckdb
+make dbt        # dbt models and tests on DuckDB
+make profile    # raw-layer profile: rows, duplicate keys, nulls, date ranges per source table
+```
+Without Supabase access, the file pipeline runs on fixtures:
+`LOCAL_FILES_DIR=tests/fixtures/storage uv run python -m ingestion.pipeline --source storage`.
+
+Without any data, `make dbt-empty` builds and tests every model on empty source tables
+(the same check CI runs).
+
+## Read-only Postgres role
+Analytics needs read access only. In the Supabase SQL Editor:
+1. Run [`db/analytics_reader.sql`](../db/analytics_reader.sql): creates the role, enables Row Level Security on every
+   table and adds a read policy for the role.
+2. Set the password: `alter role analytics_reader password '<password>';`
+
+The table owner and `service_role` bypass RLS. A client that uses the `anon` key needs its own policy.
+
+Connection string via the Session pooler with this user -> secret `ANALYTICS_DB_URI`.
+
+## BigQuery
+1. Create a Google Cloud project (the sandbox without a billing account works).
+2. IAM -> service account `wetnose-elt` with roles BigQuery Data Editor and BigQuery Job User.
+3. Create a JSON key. Never commit it or paste it anywhere.
+
+## GitHub
+Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GCP_SERVICE_ACCOUNT_JSON`.
+Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `MARKETING_BUCKET` (if separate), `GOOGLE_SHEET_ID`.
+The Google Sheets service account needs Viewer access to the spreadsheet.
+
+## dbt documentation (GitHub Pages)
+Site: `https://<github-user>.github.io/wetnose-analytics/` — model and column descriptions, tests,
+compiled SQL and the lineage graph.
+
+- Built by [`docs.yml`](../.github/workflows/docs.yml) on every push to `main` that touches `dbt/`, or manually
+  (Actions -> dbt docs -> Run workflow).
+- The catalog comes from empty source tables typed from the source YAML, so the site shows structure, never data,
+  and needs no warehouse secrets.
+- One-time setup: Settings -> Pages -> Build and deployment -> Source: **GitHub Actions**.
+  Pages requires a public repository on the free plan.
+- Local preview: `make docs-static`, then open `dbt/site/index.html`; or `make docs` to serve docs built on loaded data.

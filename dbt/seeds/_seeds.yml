@@ -1,0 +1,19 @@
+version: 2
+
+seeds:
+  - name: channel_aliases
+    description: >
+      Maps raw acquisition channel spellings to canonical channels. Lookup key is the raw value
+      lowercased and trimmed. Values not listed map to `unknown` and appear in the data quality report;
+      a new spelling is fixed by adding a row here, not by changing SQL.
+    columns:
+      - name: alias
+        description: Raw value after `lower(trim())`.
+        data_tests: [unique, not_null]
+      - name: channel
+        description: Canonical channel.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [google, instagram, tiktok, organic, direct, offline_store]

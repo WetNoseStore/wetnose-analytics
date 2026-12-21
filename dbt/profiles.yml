@@ -1,0 +1,21 @@
+# No secrets here: everything comes from environment variables (see ../.env.example).
+wetnose:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    # local development: the same DuckDB file that ingestion loads into (DESTINATION=duckdb)
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../data/wetnose.duckdb') }}"
+      schema: dbt_dev
+      threads: 4
+    # production: BigQuery, service account key read from a file (written from a secret in CI)
+    prod:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GCP_KEYFILE_PATH', '') }}"
+      project: "{{ env_var('GCP_PROJECT', '') }}"
+      dataset: analytics
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 8
+      job_execution_timeout_seconds: 300
+      priority: interactive

@@ -1,0 +1,104 @@
+version: 2
+
+models:
+  - name: int_order_items__deduplicated
+    description: >
+      One row per valid order line. Duplicate lines (a repeated product that takes the line total above
+      `orders.items_amount`) are removed; legitimate repeated lines of the same product are kept (D-041).
+    config:
+      tags: [finance]
+    columns:
+      - name: order_item_id
+        description: Order line ID.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests: [not_null]
+      - name: product_id
+        description: Product.
+      - name: quantity
+        description: Units.
+      - name: unit_price
+        description: Selling price per unit, USD.
+      - name: unit_cost_usd
+        description: Unit cost at the time of sale, USD.
+
+  - name: int_orders__economics
+    description: >
+      Order margin waterfall in USD, excluding sales tax: GMV − discount + shipping paid = net revenue;
+      − refunds − COGS (net of restocked units) = CM1; − carrier shipping − pick and pack − payment
+      processing − return logistics = CM2. Cancelled orders carry zero revenue and COGS but keep their
+      fulfillment costs.
+      Definitions: docs/metrics.md §4.
+    config:
+      tags: [finance]
+    data_tests:
+      # header vs lines: a mismatch means duplicate or missing lines survived staging
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "not is_items_mismatch"
+          config:
+            severity: warn
+    columns:
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+      - name: order_status
+        description: '{{ doc("col_order_status") }}'
+      - name: is_valid_order
+        description: '{{ doc("col_is_valid_order") }}'
+      - name: currency_code
+        description: Order currency. Amounts are summed without conversion, so any other value stops the build.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [USD]
+      - name: line_count
+        description: Order lines after deduplication.
+      - name: units
+        description: Units ordered.
+      - name: return_count
+        description: Return requests on the order, any status.
+      - name: gmv_usd
+        description: Σ unit_price × quantity, USD. 0 for cancelled orders.
+      - name: discount_usd
+        description: >
+          Discount, USD. Raw value when within [0, items_amount]; otherwise recalculated from the
+          promo code (percent of items, or fixed amount capped at items); 0 without a promo code.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: shipping_revenue_usd
+        description: Shipping fee paid by the customer, USD.
+      - name: net_revenue_usd
+        description: '{{ doc("col_net_revenue") }}'
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: refunds_usd
+        description: Refunds on non-rejected returns, USD.
+      - name: cogs_usd
+        description: Σ unit_cost × quantity minus cost of restocked returned units, USD.
+      - name: cm1_usd
+        description: '{{ doc("col_cm1") }} Null when COGS is unknown.'
+      - name: shipping_cost_usd
+        description: Carrier and packaging cost, USD; missing values as 0.
+      - name: fulfillment_cost_usd
+        description: Pick and pack cost, USD; missing values as 0.
+      - name: payment_fee_usd
+        description: Payment processing fee, USD; missing values as 0.
+      - name: return_logistics_usd
+        description: Return label and handling costs, USD.
+      - name: cm2_usd
+        description: '{{ doc("col_cm2") }} Null when any cost field is missing.'
+      - name: has_missing_costs
+        description: A cost field (shipping, fulfillment, payment fee, line cost, return label) is null; excluded from margin metrics.
+      - name: is_discount_recalculated
+        description: Raw discount was null, negative or above items_amount and was recalculated from the promo code.
+      - name: is_items_mismatch
+        description: Σ line value differs from `orders.items_amount` by more than 0.01.

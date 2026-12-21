@@ -1,0 +1,626 @@
+version: 2
+
+sources:
+  - name: postgres
+    description: >
+      Store operational database (Supabase Postgres, schema `public`), loaded by dlt into `raw_postgres`
+      with native types. Reference and small tables are fully replaced on every run; `orders`, `payments`,
+      `returns` and the event logs are merged by primary key with a lookback window
+      (ADR 0003, `docs/decisions/0003-load-strategies.md`).
+      Monetary columns are in USD; timestamps are UTC.
+    schema: raw_postgres
+    freshness: null
+    config:
+      meta:
+        owner: Engineering (store platform)
+        audit: docs/source-audit.md#31-store-database-postgres
+    tables:
+      # ---------------------------------------------------------------- reference data
+      - name: categories
+        description: Product category tree (two levels).
+        columns:
+          - name: category_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: name
+            data_type: text
+            description: Category name.
+          - name: parent_id
+            data_type: bigint
+            description: Parent category; null for top-level categories.
+
+      - name: products
+        description: Product catalog. One row per SKU.
+        columns:
+          - name: product_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: category_id
+            data_type: bigint
+            description: Product category.
+          - name: sku
+            data_type: text
+            description: Stock keeping unit, unique business key.
+          - name: name
+            data_type: text
+            description: Product name.
+          - name: description
+            data_type: text
+            description: Product description.
+          - name: price
+            data_type: numeric
+            description: Current list price, USD.
+          - name: created_at
+            data_type: timestamptz
+            description: When the product was added to the catalog.
+          - name: cost_price
+            data_type: numeric
+            description: Current unit cost, USD. Historical cost at the time of sale is `order_items.unit_cost`.
+          - name: pet_type
+            data_type: text
+            description: "Target pet: `cat`, `dog` or `all`."
+          - name: weight_lb
+            data_type: numeric
+            description: Unit weight including manufacturer packaging, lb.
+
+      - name: promo_codes
+        description: Promo code reference.
+        columns:
+          - name: promo_code_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: code
+            data_type: text
+            description: Code entered at checkout (`WELCOME10`, `SPRING15`, `VIP20`, `SAVE5`).
+          - name: discount_type
+            data_type: text
+            description: "`percentage` (share of merchandise value) or `fixed_amount` (USD); mapped to `percent` / `fixed` in staging."
+          - name: discount_value
+            data_type: numeric
+            description: Percent for `percentage` codes, USD for `fixed_amount`.
+          - name: min_order_amount
+            data_type: numeric
+            description: Minimum merchandise value to apply the code, USD.
+          - name: start_date
+            data_type: timestamptz
+            description: Validity start.
+          - name: end_date
+            data_type: timestamptz
+            description: Validity end; null if open-ended.
+          - name: usage_limit
+            data_type: bigint
+            description: Maximum number of uses; null if unlimited.
+          - name: times_used
+            data_type: bigint
+            description: Uses so far (operational counter, not used in analytics).
+          - name: is_active
+            data_type: boolean
+            description: Whether the code is currently accepted.
+
+      - name: currencies
+        description: Currency reference. The store sells in USD only; a non-USD order is a data quality issue.
+        columns:
+          - name: currency_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: code
+            data_type: text
+            description: ISO 4217 code.
+          - name: symbol
+            data_type: text
+            description: Display symbol.
+          - name: exchange_rate
+            data_type: numeric
+            description: USD per one unit of the currency; not used, all amounts are in USD.
+          - name: is_base
+            data_type: boolean
+            description: True for the reporting currency (USD).
+
+      - name: order_statuses
+        description: Order status reference.
+        columns:
+          - name: status_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: code
+            data_type: text
+            description: "`processing`, `shipped`, `completed`, `cancelled`, `returned`."
+          - name: name
+            data_type: text
+            description: Display name.
+
+      - name: warehouses
+        description: Fulfillment centers. An order ships from the nearest one with stock.
+        columns:
+          - name: warehouse_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: code
+            data_type: text
+            description: Short code (`NJ-EAST`, `TX-CENTRAL`, `NV-WEST`).
+          - name: name
+            data_type: text
+            description: Display name.
+          - name: city
+            data_type: text
+            description: City.
+          - name: province_state
+            data_type: text
+            description: Two-letter state code.
+          - name: created_at
+            data_type: timestamptz
+            description: When the fulfillment center started operating.
+
+      # ---------------------------------------------------------------- customers
+      - name: users
+        config:
+          meta: {contains_pii: true}
+        description: >
+          Registered accounts. A user becomes a customer with the first valid order.
+          Contains PII (`email`, names, `phone`); `password_hash` is not loaded. Only non-identifying columns pass to staging.
+        columns:
+          - name: user_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: email
+            data_type: text
+            description: Login email (PII).
+          - name: first_name
+            data_type: text
+            description: First name (PII).
+          - name: last_name
+            data_type: text
+            description: Last name (PII).
+          - name: phone
+            data_type: text
+            description: Phone number (PII).
+          - name: created_at
+            data_type: timestamptz
+            description: Signup time. Can be in the future or years before the store opened; handled in staging.
+          - name: acquisition_channel
+            data_type: text
+            description: >
+              First-touch channel as captured at signup. Free text with inconsistent spelling
+              (`Google`, ` google `, `google_ads`); mapped to the channel reference via the
+              `channel_aliases` seed.
+          - name: utm_campaign
+            data_type: text
+            description: >
+              Acquisition campaign, paid channels only. Partly missing or inconsistently formatted
+              (case, `-` vs `_`, padding). Matches `campaign` in marketing spend after normalization.
+
+      - name: addresses
+        config:
+          meta: {contains_pii: true}
+        description: Customer addresses (PII). One user can have several; the latest default one is current.
+        columns:
+          - name: address_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: user_id
+            data_type: bigint
+            description: Owner.
+          - name: street
+            data_type: text
+            description: Street address (PII).
+          - name: city
+            data_type: text
+            description: City; inconsistent case and padding.
+          - name: province_state
+            data_type: text
+            description: State or province code.
+          - name: postal_code
+            data_type: text
+            description: ZIP or postal code.
+          - name: country
+            data_type: text
+            description: Country.
+          - name: is_default
+            data_type: boolean
+            description: Default shipping address.
+          - name: created_at
+            data_type: timestamptz
+            description: When the address was added (signup, move, second address).
+          - name: label
+            data_type: text
+            description: "`home` or `work`."
+
+      # ---------------------------------------------------------------- orders
+      - name: orders
+        config:
+          meta: {contains_pii: true}
+        description: >
+          Orders, one row per order. Status and `delivered_at` change after creation, hence the
+          60-day merge window. `total_amount` includes sales tax and is not used for revenue.
+        loaded_at_field: created_at
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 50, period: hour}
+        columns:
+          - name: order_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: user_id
+            data_type: bigint
+            description: Customer.
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('postgres', 'users')
+                    field: user_id
+          - name: status_id
+            data_type: bigint
+            description: Current status, see `order_statuses`.
+          - name: currency_id
+            data_type: bigint
+            description: Order currency, see `currencies`; expected to be USD.
+          - name: promo_code_id
+            data_type: bigint
+            description: Applied promo code; null if none.
+          - name: items_amount
+            data_type: numeric
+            description: Merchandise value before discount, USD.
+          - name: discount_amount
+            data_type: numeric
+            description: >
+              Discount, USD. Can be null when no discount applies, negative, or larger
+              than `items_amount`; recalculated from the promo code in `int_orders__economics`.
+          - name: total_amount
+            data_type: numeric
+            description: Amount charged = items − discount + shipping + tax. Sometimes misses the discount.
+          - name: estimated_delivery_date
+            data_type: date
+            description: Delivery date promised at checkout.
+          - name: delivered_at
+            data_type: timestamptz
+            description: Actual delivery time; null until delivered.
+          - name: created_at
+            data_type: timestamptz
+            description: Order placement time.
+          - name: shipping_street
+            data_type: text
+            description: Shipping street (PII).
+          - name: shipping_city
+            data_type: text
+            description: Shipping city.
+          - name: shipping_province_state
+            data_type: text
+            description: Shipping state; occasionally null.
+          - name: shipping_postal_code
+            data_type: text
+            description: Shipping ZIP or postal code.
+          - name: shipping_country
+            data_type: text
+            description: Shipping country.
+          - name: subscription_id
+            data_type: bigint
+            description: Subscription that generated the order (including its first order); null otherwise.
+          - name: shipping_amount
+            data_type: numeric
+            description: Shipping fee paid by the customer, USD; 0 for free shipping.
+          - name: tax_amount
+            data_type: numeric
+            description: Sales tax by shipping state, USD; occasionally null.
+          - name: warehouse_id
+            data_type: bigint
+            description: Shipping fulfillment center; null for orders placed before fulfillment centers existed.
+          - name: shipping_cost
+            data_type: numeric
+            description: Carrier and packaging cost paid by the store, USD; 0 for orders cancelled before shipping.
+          - name: fulfillment_cost
+            data_type: numeric
+            description: Pick and pack cost, USD.
+          - name: payment_fee
+            data_type: numeric
+            description: Payment processing fee, USD; not refunded on returns.
+          - name: parcel_count
+            data_type: bigint
+            description: Number of parcels shipped.
+          - name: shipped_weight_lb
+            data_type: numeric
+            description: Shipped weight including packaging, lb.
+
+      - name: order_items
+        description: >
+          Order lines. Contains duplicate lines (same order and product, new `order_item_id`)
+          that are not part of the order totals; removed in `int_order_items__deduplicated`.
+        columns:
+          - name: order_item_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: order_id
+            data_type: bigint
+            description: Order.
+          - name: product_id
+            data_type: bigint
+            description: Product.
+          - name: quantity
+            data_type: bigint
+            description: Units.
+          - name: unit_price
+            data_type: numeric
+            description: Selling price per unit after sale and subscription discounts, USD.
+          - name: unit_cost
+            data_type: numeric
+            description: Unit cost at the time of sale, USD.
+
+      - name: payments
+        description: Payments, one per order. Status can contradict the order status.
+        columns:
+          - name: payment_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: order_id
+            data_type: bigint
+            description: Order.
+          - name: amount
+            data_type: numeric
+            description: Amount charged, USD.
+          - name: payment_method
+            data_type: text
+            description: Payment method (card, PayPal, Apple Pay, Google Pay).
+          - name: status
+            data_type: text
+            description: "`paid`, `refunded`, `failed`."
+          - name: created_at
+            data_type: timestamptz
+            description: Payment time.
+
+      - name: returns
+        description: Returns by order line. One line can have several return requests.
+        columns:
+          - name: return_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: order_id
+            data_type: bigint
+            description: Order.
+          - name: order_item_id
+            data_type: bigint
+            description: Returned order line.
+          - name: quantity
+            data_type: bigint
+            description: Units returned.
+          - name: reason
+            data_type: text
+            description: Customer-stated reason.
+          - name: refund_amount
+            data_type: numeric
+            description: Refund to the customer, USD.
+          - name: status
+            data_type: text
+            description: "`requested`, `approved`, `refunded`, `rejected`."
+          - name: requested_at
+            data_type: timestamptz
+            description: Return request time; returns are reported by this date.
+          - name: refunded_at
+            data_type: timestamptz
+            description: Refund time; null until refunded.
+          - name: return_shipping_cost
+            data_type: numeric
+            description: Prepaid return label paid by the store, USD; 0 if the customer pays or keeps the item.
+          - name: return_handling_cost
+            data_type: numeric
+            description: Receiving, inspection and disposal cost, USD.
+          - name: disposition
+            data_type: text
+            description: "`restocked` (cost recovered), `written_off` (cost lost); null if rejected."
+
+      # ---------------------------------------------------------------- subscriptions
+      - name: subscriptions
+        description: Subscribe & Save subscriptions for recurring delivery of consumables at a discount.
+        columns:
+          - name: subscription_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: user_id
+            data_type: bigint
+            description: Subscriber.
+          - name: product_id
+            data_type: bigint
+            description: Subscribed product.
+          - name: quantity
+            data_type: bigint
+            description: Units per delivery.
+          - name: frequency_days
+            data_type: bigint
+            description: Days between deliveries.
+          - name: discount_pct
+            data_type: numeric
+            description: Subscriber discount on the list price, %.
+          - name: status
+            data_type: text
+            description: "`active`, `paused`, `cancelled`."
+          - name: started_at
+            data_type: timestamptz
+            description: Subscription start.
+          - name: next_order_date
+            data_type: date
+            description: Next scheduled order; null when paused or cancelled.
+          - name: resume_date
+            data_type: date
+            description: Planned resume date for paused subscriptions.
+          - name: paused_at
+            data_type: timestamptz
+            description: Pause time for paused subscriptions.
+          - name: cancelled_at
+            data_type: timestamptz
+            description: Cancellation time.
+          - name: cancel_reason
+            data_type: text
+            description: Cancellation reason (`delivery_issues`, `too_expensive`, `bought_elsewhere`, ...); inconsistent spelling.
+
+      - name: subscription_events
+        description: >
+          Subscription history: `started`, `skipped`, `interval_lengthened` / `interval_shortened`,
+          `quantity_decreased` / `quantity_increased`, `product_switched`, `paused`, `resumed`, `cancelled`.
+        columns:
+          - name: event_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: subscription_id
+            data_type: bigint
+            description: Subscription.
+          - name: event_type
+            data_type: text
+            description: Event type.
+          - name: event_at
+            data_type: timestamptz
+            description: Event time.
+          - name: old_value
+            data_type: text
+            description: Value before the change (interval days, quantity, SKU).
+          - name: new_value
+            data_type: text
+            description: Value after the change; cancellation reason for `cancelled`.
+
+      # ---------------------------------------------------------------- inventory and supply
+      - name: inventory
+        description: Current stock by product and fulfillment center.
+        columns:
+          - name: product_id
+            data_type: bigint
+            description: Product; part of the primary key.
+          - name: warehouse_id
+            data_type: bigint
+            description: Fulfillment center; part of the primary key.
+          - name: stock_quantity
+            data_type: bigint
+            description: Units on hand.
+          - name: updated_at
+            data_type: timestamptz
+            description: Last update.
+
+      - name: purchase_orders
+        description: Supplier purchase orders.
+        columns:
+          - name: po_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: supplier
+            data_type: text
+            description: Supplier name.
+          - name: product_id
+            data_type: bigint
+            description: Product.
+          - name: warehouse_id
+            data_type: bigint
+            description: Receiving fulfillment center.
+          - name: ordered_qty
+            data_type: bigint
+            description: Units ordered.
+          - name: unit_cost
+            data_type: numeric
+            description: Purchase cost per unit, USD.
+          - name: ordered_at
+            data_type: timestamptz
+            description: Order placement time.
+          - name: expected_at
+            data_type: date
+            description: Expected arrival.
+          - name: received_at
+            data_type: timestamptz
+            description: Actual arrival; null if pending.
+          - name: received_qty
+            data_type: bigint
+            description: Units received.
+          - name: status
+            data_type: text
+            description: Purchase order status.
+
+      - name: inventory_lots
+        description: Received stock lots with expiry dates.
+        columns:
+          - name: lot_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: product_id
+            data_type: bigint
+            description: Product.
+          - name: warehouse_id
+            data_type: bigint
+            description: Fulfillment center.
+          - name: po_id
+            data_type: bigint
+            description: Source purchase order.
+          - name: received_at
+            data_type: timestamptz
+            description: Receipt time.
+          - name: expires_at
+            data_type: date
+            description: Lot expiry (food, treats, veterinary products); null if non-perishable.
+          - name: qty_received
+            data_type: bigint
+            description: Units received.
+          - name: qty_remaining
+            data_type: bigint
+            description: Units left.
+          - name: unit_cost
+            data_type: numeric
+            description: Cost per unit, USD.
+          - name: on_hold
+            data_type: boolean
+            description: Lot temporarily unavailable.
+          - name: source
+            data_type: text
+            description: How the lot entered stock.
+
+      - name: inventory_movements
+        description: >
+          Stock movement log. Stock = sum(quantity) by product and fulfillment center; negative stock
+          means backorders. Rows can arrive up to 7 days late.
+        columns:
+          - name: movement_id
+            data_type: bigint
+            description: Primary key.
+            data_tests: [unique, not_null]
+          - name: occurred_at
+            data_type: timestamptz
+            description: Movement time.
+          - name: product_id
+            data_type: bigint
+            description: Product.
+          - name: warehouse_id
+            data_type: bigint
+            description: Fulfillment center.
+          - name: lot_id
+            data_type: bigint
+            description: Lot.
+          - name: movement_type
+            data_type: text
+            description: "Movement type, e.g. `sale` (FEFO), `stock_hold` / `stock_release`, `sale_reversal`."
+          - name: quantity
+            data_type: bigint
+            description: Signed units.
+          - name: unit_cost
+            data_type: numeric
+            description: Cost per unit, USD.
+          - name: order_id
+            data_type: bigint
+            description: Related order.
+          - name: order_item_id
+            data_type: bigint
+            description: Related order line.
+          - name: po_id
+            data_type: bigint
+            description: Related purchase order.
+          - name: return_id
+            data_type: bigint
+            description: Related return.

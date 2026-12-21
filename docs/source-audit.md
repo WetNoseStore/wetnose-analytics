@@ -1,0 +1,259 @@
+# Source Audit
+
+| | |
+| --- | --- |
+| Version | 1.0 · 2026-12-19 |
+| Owner | Daria Natakhina |
+| Phase | 1, framing and data ingestion |
+| Related documents | [Charter](charter.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) · [ADRs](decisions/) |
+
+What each source contains, who owns it, how it is accessed and refreshed, what it can and cannot
+support in the [metrics dictionary](metrics.md), and what has to be fixed or decided before
+baselines are locked in Phase 2. The column-level contract for every raw table is the dbt source
+YAML in [`dbt/models/staging/`](../dbt/models/staging/); this document does not repeat it.
+
+**Measurement status.** Volumes are owner estimates as of 2026-12-15. `make profile` produces
+measured row counts, duplicate keys, null shares and date ranges from the raw layer after the first
+full load; measured values replace the estimates here (action A-1).
+
+## 1. Summary
+
+Three sources, 27 raw tables, about 18 months of history since the 2025-06-01 store launch.
+Every metric in the dictionary has a source. Two rely on a proxy, one (CRM incremental lift)
+cannot be computed as defined, and one defect in the existing models was found and fixed.
+
+| # | Finding | Impact | Resolution |
+| --- | --- | --- | --- |
+| 1 | `promo_codes.discount_type` holds `percentage` / `fixed_amount`; order economics expected `percent`, so every percentage code would have been applied as a fixed $10/$15/$20 discount when the order discount had to be recalculated | Discounts, net revenue, CM1–CM3 on recalculated orders | Fixed: mapped in staging, `accepted_values` test and unit test ([D-035](decision-log.md#data-modeling)) |
+| 2 | Orders and subscriptions are overwritten in place: no status history, no `shipped_at` or `cancelled_at` | Cancellation timing, in-transit vs pre-shipment split, warehouse vs carrier delay, point-in-time active subscriptions | Daily SCD2 snapshots from the first production run ([D-036](decision-log.md#data-modeling)); proxy for history before that (G-02) |
+| 3 | Test fixtures for the three marketing files did not match the real export layout, so the loader was tested against a different file | Contract drift would pass CI | Fixtures aligned; a contract test now compares fixture headers with the source YAML ([D-037](decision-log.md#architecture-and-tooling)) |
+| 4 | CRM events cover only customers with marketing consent (~88%); no consent or suppression list is exported | Incremental lift: recipients vs non-recipients is confounded with consent | Holdout in the pilot (D-023) or a consent export ([O-012](decision-log.md#open-decisions)) |
+| 5 | Marketing spend exists twice (Storage CSV and Google Sheets); a missing day and a paused campaign look the same | Spend, CAC, CM3 | O-001; missing days validated against `campaign_events` before restoring |
+| 6 | File-source freshness is measured on `_loaded_at`, i.e. load time: a stale upstream file passes | Silent staleness of tickets, reviews, CRM, spend | Recency tests on business timestamps in staging ([O-011](decision-log.md#open-decisions)) |
+| 7 | Storage is read with the Supabase service-role key (full project admin) | Security: the pipeline can write and delete in the store project | Scoped read-only credential ([O-010](decision-log.md#open-decisions)) |
+| 8 | 2026-12-14: about 6.5 overnight hours of store activity are missing after an upstream outage, not backfilled | Daily series, anomaly baselines | Day flagged as partial, not imputed ([D-038](decision-log.md#data-modeling)) |
+
+## 2. Source inventory
+
+| Source | System and content | Business owner | Access | Raw dataset | Load | Upstream refresh (UTC) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Store database | Supabase Postgres, schema `public`: customers, catalog, orders, payments, returns, subscriptions, fulfillment centers, inventory, purchasing | Head of Operations (orders, fulfillment, returns, inventory); CMO (signup channel, promo codes); CRM Manager (subscriptions); Finance (costs). System owner: Engineering | Read-only role `analytics_reader` via Session pooler; secret `ANALYTICS_DB_URI` ([Setup](setup.md#read-only-postgres-role)) | `raw_postgres`, native types | dlt `sql_table`: replace or merge with lookback ([ADR 0003](decisions/0003-load-strategies.md)) | Daily batch from 13:23, catches up to 7 missed days |
+| File exports | Supabase Storage, private bucket `wn_support` (marketing files optionally in `MARKETING_BUCKET`): helpdesk tickets, reviews, ESP event log, ad platform exports | Head of Operations (tickets); CRM Manager (reviews, CRM events); CMO (marketing files) | Supabase service-role key `SUPABASE_SERVICE_ROLE_KEY` (see O-010) | `raw_storage`, all business columns as text ([ADR 0002](decisions/0002-raw-as-text.md)) | Whole file, replace | Tickets and reviews with the store batch (13:23); marketing 13:53; CRM 14:07 |
+| Marketing workbook | Google Sheets, tabs `channels`, `daily_spend`, `campaign_events` | CMO | Service account with Viewer access; `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | `raw_sheets`, displayed values as text | Whole tab, replace | 13:53 |
+
+All upstream refreshes finish by about 14:10 UTC. ELT runs at 14:45 UTC, full raw reload on Sundays
+([elt.yml](../.github/workflows/elt.yml)). Money is in USD; database timestamps are UTC.
+
+## 3. Source details
+
+Legend. **Load:** `R` full replace; `M60` merge by primary key with a 60-day lookback on the cursor
+column; `M8` the same with 8 days. **Volume:** `~` owner estimate (2026-12-15), `P` measured by
+`make profile` on first load. **PII:** direct (identifies a person), quasi (identifies in
+combination), none.
+
+### 3.1 Store database (Postgres)
+
+No table has `updated_at`; mutable tables are merged with a lookback window and fully reloaded weekly.
+Foreign keys are enforced except `inventory_movements.order_id`, `order_item_id`, `return_id`.
+
+| Table | Grain | Keys | Load | Volume | Fields used by metrics | Known quality issues | PII |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `users` | Signup | PK `user_id`; unique `email` | R | ~6,000 | `created_at`, `acquisition_channel`, `utm_campaign` | ~1% signup dates in the future or before launch; `acquisition_channel` free text with variant spellings, ~6% null; `utm_campaign` ~15% missing, ~5% misformatted; `phone` ~10% null | Direct: `email`, `first_name`, `last_name`, `phone`; secret: `password_hash` |
+| `addresses` | Address version per user | PK `address_id`; FK `user_id` | R | P | `province_state` (region fallback) | City misspelled or wrong case (~6%); several rows per user, current = latest default | Direct: `street`; quasi: `city`, `postal_code` |
+| `orders` | Order | PK `order_id`; FK `user_id`, `status_id`, `currency_id`, `promo_code_id`, `subscription_id`, `warehouse_id` | M60 on `created_at` | ~12,500, +17–24/day | `created_at`, `status_id`, `promo_code_id`, `subscription_id`, `warehouse_id`, `items_amount`, `discount_amount`, `shipping_amount`, `estimated_delivery_date`, `delivered_at`, `shipping_province_state`, `shipping_cost`, `fulfillment_cost`, `payment_fee` | Status overwritten, no status timestamps; `discount_amount` null (~3%), negative or above items; `total_amount` mismatches (~2%, not used); status vs dates/amounts conflicts (~2.5%); delivery-time outliers of 25–45 days (~2%); cost fields null (2–3%); `tax_amount`, `shipping_province_state` occasionally null; `warehouse_id` null before fulfillment centers opened | Direct: `shipping_street`; quasi: `shipping_city`, `shipping_postal_code` |
+| `order_items` | Order line | PK `order_item_id`; FK `order_id`, `product_id` | R | P | `quantity`, `unit_price`, `unit_cost` | Duplicate lines with a new ID, not in order totals; the same product can also be on several valid lines (D-041); `unit_cost` null (2–3%) | None |
+| `payments` | Payment, one per order | PK `payment_id`; FK `order_id` | M60 on `created_at` | ≈ orders | `payment_method` (dimension only) | Status can contradict order status; not used for revenue or fees | None |
+| `returns` | Return request per order line | PK `return_id`; FK `order_id`, `order_item_id` | M60 on `requested_at` | P | `refund_amount`, `status`, `requested_at`, `return_shipping_cost`, `return_handling_cost`, `disposition`, `reason` | Several requests per line; refund ≈ 16% below net line value (O-006, O-008); return cost fields null (2–3%); a return requested more than 60 days after its order is picked up only by the weekly reload | None |
+| `subscriptions` | Subscription (current state) | PK `subscription_id`; FK `user_id`, `product_id` | R | ~900 | `status`, `started_at`, `cancelled_at`, `cancel_reason`, `frequency_days` | State overwritten; rare duplicate rows; `cancel_reason` variant spellings or empty | None |
+| `subscription_events` | Subscription event | PK `event_id`; FK `subscription_id` | M8 on `event_at` | P | `event_type`, `event_at`, `old_value`, `new_value` | Rows can arrive up to 7 days late (upstream catch-up) | None |
+| `products` | SKU (current) | PK `product_id`; unique `sku` | R | 48 | `category_id`, `pet_type`, `weight_lb` | `price`, `cost_price` are current values; historical values are on `order_items` | None |
+| `categories` | Category, two levels | PK `category_id`; FK `parent_id` | R | 8 | `name`, `parent_id` | — | None |
+| `promo_codes` | Promo code | PK `promo_code_id`; unique `code` | R | 4 | `code`, `discount_type`, `discount_value` | `discount_type` values differ from the earlier model assumption (finding 1, fixed) | None |
+| `currencies` | Currency | PK `currency_id`; unique `code` | R | 2 (USD, CAD) | `code` | CAD present but unused; a non-USD order stops the build (D-042) | None |
+| `order_statuses` | Status | PK `status_id`; unique `code` | R | 5 | `code` | — | None |
+| `warehouses` | Fulfillment center | PK `warehouse_id`; unique `code` | R | 3 | `code` | — | None |
+| `inventory` | Product × fulfillment center (current stock) | PK (`product_id`, `warehouse_id`) | R | ≤ 144 | — | Current state only; history comes from `inventory_movements` | None |
+| `purchase_orders` | Supplier PO | PK `po_id` | R | P | `expected_at`, `received_at`, `received_qty` | ~10% arrive 5–14 days late, ~5% short-shipped (business behavior, not defects) | None |
+| `inventory_lots` | Received lot | PK `lot_id` | R | P | `expires_at`, `on_hold` | — | None |
+| `inventory_movements` | Stock movement | PK `movement_id` | M8 on `occurred_at` | P | `movement_type`, `quantity` (stockouts: `stock_hold` / `stock_release`, negative stock) | Rows up to 7 days late | None |
+
+**Known incident.** 2026-12-14: about 6.5 overnight hours of store activity (signups, orders,
+subscription events, tickets, reviews) are missing; the gap was not backfilled (D-038).
+
+### 3.2 File exports (Supabase Storage)
+
+Each file is rewritten in full upstream and replaced in raw. All business columns land as text;
+parsing and typing happen in staging. Timestamps carry no offset and are assumed UTC (O-009).
+
+| File → table | Grain | Keys | Mechanics | Volume | Fields used by metrics | Known quality issues | PII |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `support_tickets.json` → `support_tickets` | Ticket | `ticket_id`; joins `user_id`, `order_id` | Helpdesk export, daily append, file rewritten | ~2,800 | `issue_category`, `csat_score`, `created_at`, `agent_cost_usd`, `handle_minutes` | Duplicates with the same or a new `ticket_id`; `order_id` pointing to non-existent orders; `created_at` empty (~3%), mixed formats, sometimes before the order; `csat_score` null (~12%) or out of range 0/6 (~2%); ×10 outliers in `handle_minutes` / `agent_cost_usd` (~0.7%); `issue_category` variant spellings | None (pseudonymous IDs) |
+| `reviews.csv` → `reviews` | Review | `review_id`; joins `order_id`, `user_id`, `product_id`, `ticket_id` | Reviews export, daily append, file rewritten | P | `rating`, `review_date`, `product_id` | Duplicates share `review_id`; missing rating or text; mixed date formats; self-selected reviewers (J-shaped ratings) | Quasi: `review_text` (free text may contain names or addresses) |
+| `crm_events.csv` → `crm_events` | Email or SMS event | `event_id` (dedupe), `message_id` (one send); joins `user_id`, `related_order_id`, `subscription_id`, `attributed_order_id` | ESP export, file rebuilt daily; past events keep their IDs, new events are added | P (largest file) | `event_type`, `event_time`, `message_id`, `campaign_type`, `channel`, `attributed_order_id` | ~1% duplicate `event_id` (`warn` test, D-013); ~5% `MM/DD/YYYY HH:MM` times; ~4% variant `event_type`; anonymous opens and clicks (null `user_id`); machine opens by Apple Mail Privacy Protection within seconds of send; clicks without an open; consenting customers only | None (pseudonymous IDs) |
+| `marketing_spend.csv` → `marketing_spend` | Day × channel × campaign | (`date`, `channel_id`, `campaign`) after cleaning | Ad platform export, history rebuilt daily | P | `spend_usd`, `platform_reported_signups`, `platform_reported_revenue` | Text amounts (`$1,234.50`), nulls, negative credits, ×10 outliers; `MM/DD/YYYY` dates; duplicate rows; missing days; `channel_id` null or `99`; fixed costs (`email_platform`, `content_seo_retainer`) mixed with media; platform numbers overstated by design | None |
+| `marketing_channels.csv` → `marketing_channels` | Channel | `channel_id`; `utm_source` ↔ cleaned `users.acquisition_channel` | Maintained manually | 6 | `utm_source`, `channel_type` | Padding in `utm_source`, case in `channel_name` | None |
+| `marketing_campaign_events.csv` → `marketing_campaign_events` | Campaign event | (`date`, `channel_id`, `campaign`, `event`) | Ad platform export, rebuilt daily | P | `event`, `date` (explains missing spend days) | Variant case and padding in `event`; pause reason missing (~10%); `MM/DD/YYYY` dates | None |
+
+### 3.3 Marketing workbook (Google Sheets)
+
+Same structure as the three `marketing_*.csv` files; which copy is the source of truth for spend is
+O-001. Read as displayed text through the Sheets API, whole tab per run.
+
+| Tab → table | Grain | Keys | Volume | Notes |
+| --- | --- | --- | --- | --- |
+| `channels` → `channels` | Channel | `channel_id` | 6 | 1 google (paid_search), 2 instagram, 3 tiktok (paid_social), 4 organic (SEO agency retainer), 5 direct (email platform), 6 offline_store |
+| `daily_spend` → `daily_spend` | Day × channel × campaign | as `marketing_spend` | P | Same defects as `marketing_spend`; no row on days a campaign is paused or not yet launched |
+| `campaign_events` → `campaign_events` | Campaign event | as `marketing_campaign_events` | P | Campaign versions (`_v2`, `_v3`) replace each other with a one-week overlap |
+
+Channel history limits comparisons: Instagram spend starts 2025-07-11, TikTok 2025-10-29, the email
+platform fee on day 30 and the SEO retainer on day 75 after launch. CRM flows start about 30 days
+after launch, so the first month of signups received no welcome series.
+
+## 4. Objects not loaded
+
+| Object | Type | Reason |
+| --- | --- | --- |
+| `order_economics` | View | Order economics is rebuilt and tested in dbt (D-011). Used once, read-only, to reconcile CM2 (A-6) |
+| `inventory_position`, `inventory_losses_monthly` | Views | Derivable from `inventory_movements` and `inventory_lots`; inventory management is out of scope |
+| `supply_state` | Table | Technical batch watermark, not business data |
+
+## 5. PII inventory
+
+| Location | Columns | Class | Handling |
+| --- | --- | --- | --- |
+| `raw_postgres.users` | `email`, `first_name`, `last_name`, `phone` | Direct | Stops at the source layer; staging keeps `user_id`, dates, channel (D-030) |
+| `raw_postgres.users` | `password_hash` | Secret | Not granted to `analytics_reader`, not loaded (D-045) |
+| `raw_postgres.addresses`, `raw_postgres.orders` | `street`, `shipping_street` | Direct | Not selected past the source layer |
+| same | `city`, `postal_code`, `shipping_city`, `shipping_postal_code` | Quasi | Staging keeps state only |
+| `raw_storage.reviews` | `review_text` | Quasi (free text) | Not used in metrics; text analysis, if any, runs in notebooks on raw with no export |
+| All `user_id` columns | — | Pseudonymous | Kept; required for joins |
+
+Access policy: raw datasets are readable only by the ELT service account and the analysis owner. Source tables with
+PII are tagged `contains_pii` in the dbt source YAML and show it in dbt docs.
+
+## 6. Metric coverage matrix
+
+**Coverage:** Full (source supports the definition as written), Partial (usable with a known loss
+or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as defined).
+
+### Customers and retention
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| Signups | `users.user_id`, `created_at` | Partial | ~1% invalid dates flagged and excluded; 2026-12-14 partial |
+| New customers | `orders.user_id`, `created_at`, `status_id` | Full | — |
+| 30-day activation | `users.created_at`, first valid order | Full | Orders before signup: signup date moved (metrics §10) |
+| Repeat rate 90d / 180d, Time to 2nd order | `orders.user_id`, `created_at`, `status_id` | Full | Right-censoring for recent cohorts (KM handles it) |
+| Retention Mk, Revenue retention Mk | `orders`, `order_items`, discounts, refunds | Full | Inherits discount and refund issues (G-05, G-06) |
+| Survival S(t), Churned customer, Reactivation | `orders`, `subscriptions.status`, `subscription_events` | Partial | "No active subscription" at a past date must be rebuilt from `subscription_events`; `subscriptions` holds current state only (G-02) |
+| Active customer | as above | Partial | Same as above |
+| Dimension: acquisition channel | `users.acquisition_channel` → `channel_aliases` seed | Partial | ~6% null → `unknown` |
+| Dimension: promo code, first-order type | `orders.promo_code_id`, `subscription_id` | Full | — |
+| Dimension: fulfillment center | `orders.warehouse_id` → `warehouses.code` | Partial | Null before fulfillment centers opened |
+| Dimension: region | `orders.shipping_province_state`, fallback `addresses.province_state` valid at order time | Partial | Occasional nulls; fallback needs the address valid on the order date |
+
+### Revenue and unit economics
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| GMV | `order_items.quantity × unit_price` | Full | After line deduplication (D-041) |
+| Discounts | `orders.discount_amount`, `promo_codes.discount_type`, `discount_value` | Partial | ~3% null plus invalid values, recalculated from the promo code; recalculation was wrong for percentage codes until D-035 |
+| Shipping paid by customer | `orders.shipping_amount` | Full | — |
+| Customer refunds, Refund rate | `returns.refund_amount`, `status` | Partial | Tax content and the 16% gap unresolved (O-006, O-008) |
+| COGS | `order_items.unit_cost`, `returns.disposition`, `quantity` | Partial | `unit_cost` null 2–3% → CM null |
+| Carrier shipping, pick/pack, payment fees | `orders.shipping_cost`, `fulfillment_cost`, `payment_fee` | Partial | Null 2–3% → `cm2_usd` null (D-032); excluded share reported in the data quality report |
+| Return logistics | `returns.return_shipping_cost`, `return_handling_cost` | Partial | Null 2–3% |
+| Net revenue, AOV, Discount rate | derived | Partial | Inherit discount issues |
+| CM1, CM2, CM2 %, Unprofitable order share, Customer CM2 | derived | Partial | Orders with missing costs excluded; bias if missingness clusters by fulfillment center or period (check in Phase 2) |
+| Cost of cancelled orders | `orders.status_id` = cancelled, cost fields | Proxy | No shipment timestamp: in-transit = cancelled with `shipping_cost > 0` (G-02) |
+| CM3 | Σ CM2, spend | Partial | Spend source open (O-001) |
+| Support cost per order | `support_tickets.agent_cost_usd` | Partial | Duplicates, ×10 outliers |
+
+### Marketing and payback
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| Spend | `daily_spend.spend_usd` or `marketing_spend.spend_usd` | Partial | O-001; text amounts, negatives, ×10, duplicates, missing days, `channel_id` 99 |
+| CPL | spend, `users.acquisition_channel` | Full by channel, Partial by campaign | `utm_campaign` ~15% missing; campaign versions merged by stripping `_vN` |
+| Paid CAC | media spend (fixed costs excluded), new customers by channel | Full | Fixed-cost campaigns must be excluded explicitly |
+| Blended CAC | all spend incl. fixed costs, all new customers | Full | Retail store operating cost is not in any source; offline_store has no spend |
+| Platform ROAS | `platform_reported_revenue`, spend | Full | Overstated by design; reported, never used for payback (D-019) |
+| Real ROAS 7d, ROAS inflation | net revenue of channel customers within 7 days of signup, spend | Full | — |
+| 12-month LTV | customer CM2 by cohort | Partial | Only cohorts from before 2025-12 have 12 months of actuals; younger cohorts use BG/NBD + Gamma-Gamma |
+| LTV:CAC, Payback period | derived | Partial | Inherit LTV and spend risks |
+
+### Subscriptions
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| Active subscriptions (period end) | `subscription_events` (`started`, `paused`, `resumed`, `cancelled`) | Partial | Point-in-time state rebuilt from events; snapshots exist only from the first production run |
+| Subscription churn rate, Subscription lifetime | `subscriptions.started_at`, `cancelled_at`, events | Full | Rare duplicate subscription rows |
+| Soft signal rate, Signal lead time | `subscription_events.event_type`, `event_at` | Full | Late-arriving events covered by the 8-day window |
+| Post-cancel retention 90d | `cancelled_at`, one-off orders | Full | — |
+| Subscription revenue share | `orders.subscription_id`, net revenue | Full | — |
+| Dimension: cancel reason | `subscriptions.cancel_reason`, `subscription_events.new_value` | Partial | Variant spellings, empty values |
+
+### Fulfillment and delivery
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| On-time rate, Late rate | `orders.delivered_at`, `estimated_delivery_date`, `warehouse_id` | Partial | Outliers of 25–45 days (~2%); status/date conflicts (~2.5%); orders in transit are censored |
+| Delivery days | `orders.created_at`, `delivered_at` | Partial | Order-to-door only: without `shipped_at`, warehouse handling time cannot be separated from carrier transit, which limits H2 (G-02) |
+| Cancellation rate (pre-shipment / in-transit) | `orders.status_id`, `shipping_cost` | Proxy | Split by `shipping_cost > 0`; cancellation date unknown, rate is reported by order creation month |
+| Return rate, Return costs | `returns`, `order_items` | Full / Partial | Return cost nulls; returns later than 60 days arrive with the weekly reload |
+
+### CRM
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| Delivered | `crm_events` `sent` − `bounced`, by `message_id` | Full | After deduplication on `event_id` |
+| Human open rate | `opened` vs `sent` time per `message_id` | Partial | Machine-open threshold: D-020 uses 10 s, ESP guidance suggests up to ~60 s (O-003); anonymous opens joined by `message_id` |
+| CTR, CTOR | `clicked`, `opened`, `message_id` | Full | Clicks without an open are valid; count unique `message_id` |
+| Unsubscribe rate | `unsubscribed` | Full | — |
+| Attributed orders | `attributed_order_id` | Full | Reported only (D-021) |
+| Incremental lift | recipients vs comparable non-recipients | Gap | Non-recipients are mostly non-consenting customers, and consent is not exported: comparison is confounded. Needs the pilot holdout or a consent export (O-012) |
+
+### Support and voice of the customer
+
+| Metric | Source fields | Coverage | Risk |
+| --- | --- | --- | --- |
+| Tickets per 100 orders | `support_tickets` | Partial | Duplicates with a new `ticket_id` deduplicated on (`user_id`, `order_id`, `issue_category`, `created_at`) |
+| CSAT | `csat_score` | Partial | ~12% null (not imputed), 0 and 6 excluded |
+| Average review rating | `reviews.rating` | Partial | Duplicates, missing ratings; reviewers are self-selected, so the level is biased and only trends and segment differences are interpreted |
+
+## 7. Gaps and risks
+
+| ID | Gap or risk | Affects | Mitigation | Owner | Reference |
+| --- | --- | --- | --- | --- | --- |
+| G-01 | Percentage promo codes applied as fixed amounts in recalculated discounts | Discounts, CM1–CM3 | Fixed in staging, tested | Analysis owner | D-035 |
+| G-02 | No order status history or shipment timestamp; subscriptions current-state only | Cancellation split and timing, delivery decomposition, active subscriptions at past dates | Snapshots from the first production run; before that `shipping_cost > 0` proxy and event-based rebuild; request `shipped_at` from Engineering | Analysis owner, Engineering | D-036, O-013 |
+| G-03 | File contract drift not caught by tests | All file sources | Contract test on fixture headers | Analysis owner | D-037 |
+| G-04 | Two copies of spend; missing day vs paused campaign | Spend, CAC, CM3 | Completeness comparison by day and channel; restore days only where `campaign_events` shows the campaign live | CMO, analysis owner | O-001 |
+| G-05 | Missing cost fields (2–3%) | CM1, CM2 | Exclude and report share; test whether missingness clusters | Head of Operations, Finance | D-032 |
+| G-06 | Refund semantics unclear | Refunds, CM1 | EDA by status and disposition | Finance | O-006, O-008 |
+| G-07 | CRM consent not exported | Incremental lift | Pilot holdout or consent export | CRM Manager | O-012 |
+| G-08 | Load-time freshness on file sources | All file sources | Recency tests on business timestamps | Analysis owner | O-011 |
+| G-09 | Service-role key for Storage | Security | Scoped read-only credential | Engineering | O-010 |
+| G-10 | Time zone of text timestamps not documented | CRM timing, ticket timing, day boundaries | Confirm with export owners; assume UTC meanwhile | CRM Manager, Head of Operations | O-009 |
+| G-11 | 2026-12-14 partial day | Daily series | Flag, exclude from daily baselines | Analysis owner | D-038 |
+| G-12 | Short history for 12-month LTV and uneven channel start dates | LTV, channel comparisons | Model-based LTV for young cohorts; compare channels on matched cohort months | Analysis owner | Charter §12 |
+| G-13 | Review self-selection | Average review rating | Interpret trends and differences only | Analysis owner | — |
+
+## 8. Actions
+
+| ID | Action | Phase | Status |
+| --- | --- | --- | --- |
+| A-1 | First full load, `make profile`, replace estimated volumes in §3 with measured values | 1 | Open |
+| A-2 | Map `discount_type` in staging, add tests | 1 | Done (D-035) |
+| A-3 | Daily snapshots of `orders` and `subscriptions` | 1 | Done (D-036), history accrues from the first production run |
+| A-4 | File contract test, fixtures aligned with real exports | 1 | Done (D-037) |
+| A-5 | Staging for Storage and Sheets sources with recency tests | 2 | Open (O-011) |
+| A-6 | One-off reconciliation of `int_orders__economics` CM2 with the source view `order_economics` | 2 | Open |
+| A-7 | Data quality report: every issue in §3 with its measured share and the rule applied | 2 | Open |
+| A-8 | Request from owners: scoped Storage credential, consent export, `shipped_at`, timestamp time zone | 1–2 | Open (O-009, O-010, O-012, O-013) |
+
+## Changelog
+
+| Date | Version | Change |
+| --- | --- | --- |
+| 2026-12-19 | 1.0 | Initial version |

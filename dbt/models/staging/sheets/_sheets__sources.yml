@@ -1,0 +1,100 @@
+version: 2
+
+sources:
+  - name: sheets
+    description: >
+      Google Sheets with marketing data, fully replaced on every load into `raw_sheets` as displayed
+      text. Same structure as the `marketing_*.csv` files in Storage; which source is the source of
+      truth for spend is open decision O-001.
+    schema: raw_sheets
+    config:
+      meta:
+        owner: Marketing
+        audit: docs/source-audit.md#33-marketing-workbook-google-sheets
+    loaded_at_field: _loaded_at
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 50, period: hour}
+    tables:
+      - name: channels
+        description: Channel reference tab.
+        columns:
+          - name: channel_id
+            data_type: text
+            description: Channel ID.
+          - name: utm_source
+            data_type: text
+            description: Canonical channel key, equal to the cleaned `users.acquisition_channel`; occasional padding.
+          - name: channel_name
+            data_type: text
+            description: Platform name (Google Ads, Meta Ads, TikTok Ads, ...); inconsistent case.
+          - name: channel_type
+            data_type: text
+            description: "`paid_search`, `paid_social`, `organic`, `owned`, `offline`."
+          - &source_file
+            name: _source_file
+            data_type: text
+            description: '{{ doc("col_source_file") }}'
+          - &source_row
+            name: _source_row
+            data_type: bigint
+            description: '{{ doc("col_source_row") }}'
+          - &loaded_at
+            name: _loaded_at
+            data_type: timestamp
+            description: '{{ doc("col_loaded_at") }}'
+
+      - name: daily_spend
+        description: Spend by day, channel and campaign, including fixed monthly costs spread by day.
+        columns:
+          - name: date
+            data_type: text
+            description: Spend date, ISO or `MM/DD/YYYY`.
+          - name: channel_id
+            data_type: text
+            description: Channel; null or `99` (not in the channel reference) on some rows.
+          - name: campaign
+            data_type: text
+            description: Campaign; matches `users.utm_campaign` after normalization.
+          - name: impressions
+            data_type: text
+            description: Impressions; empty for fixed costs.
+          - name: clicks
+            data_type: text
+            description: Clicks; empty for fixed costs.
+          - name: spend_usd
+            data_type: text
+            description: Spend, USD. Text amounts (`$1,234.50`), nulls, negative credits and ×10 outliers occur.
+          - name: platform_reported_signups
+            data_type: text
+            description: Signups claimed by the platform (overstated).
+          - name: platform_reported_revenue
+            data_type: text
+            description: >
+              Revenue claimed by the platform within 7 days of signup; ignores cancellations and returns
+              and is overstated. Used only for Platform ROAS (D-019).
+          - *source_file
+          - *source_row
+          - *loaded_at
+
+      - name: campaign_events
+        description: Campaign launches, pauses, resumes and retirements.
+        columns:
+          - name: date
+            data_type: text
+            description: Event date, ISO or `MM/DD/YYYY`.
+          - name: channel_id
+            data_type: text
+            description: Channel.
+          - name: campaign
+            data_type: text
+            description: Campaign.
+          - name: event
+            data_type: text
+            description: "`launched`, `paused`, `resumed`, `retired`; inconsistent case and padding."
+          - name: reason
+            data_type: text
+            description: Reason for a pause or replacement; sometimes missing for pauses.
+          - *source_file
+          - *source_row
+          - *loaded_at

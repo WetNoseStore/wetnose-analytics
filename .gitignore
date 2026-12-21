@@ -1,0 +1,35 @@
+# secrets
+.env
+*.json.key
+*service_account*.json
+gcp-key.json
+
+# local data
+data/
+*.duckdb
+*.duckdb.wal
+
+# dlt
+.dlt/secrets.toml
+.dlt/.sources
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+dbt/.user.yml
+dbt/site/

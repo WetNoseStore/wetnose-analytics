@@ -1,0 +1,5 @@
+event_id,event_time,event_type,user_id,message_id,campaign_type,campaign_name,channel,related_order_id,subscription_id,promo_code,attributed_order_id
+1,2025-07-01 10:00:00,sent,12,m1,welcome,welcome_1,email,,,,
+2,07/01/2025 10:00:03,Opened,12,m1,welcome,welcome_1,email,,,,
+2,07/01/2025 10:00:03,Opened,12,m1,welcome,welcome_1,email,,,,
+3,2025-07-02 09:15:00,clicked,,m2,newsletter,biweekly_07_02,email,,,WELCOME10,105

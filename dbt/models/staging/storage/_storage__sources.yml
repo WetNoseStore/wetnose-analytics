@@ -1,0 +1,238 @@
+version: 2
+
+sources:
+  - name: storage
+    description: >
+      Files from Supabase Storage, fully replaced on every load into `raw_storage`. All business
+      columns land as text exactly as in the file (ADR 0002, `docs/decisions/0002-raw-as-text.md`):
+      duplicates, mixed date formats (ISO and `MM/DD/YYYY`), text amounts (`$1,234.50`) and
+      inconsistent category spelling are expected and resolved in staging.
+    schema: raw_storage
+    config:
+      meta:
+        owner: Operations (support), CRM, Marketing; see the audit per file
+        audit: docs/source-audit.md#32-file-exports-supabase-storage
+    loaded_at_field: _loaded_at
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 50, period: hour}
+    tables:
+      - name: support_tickets
+        description: Support tickets (`support_tickets.json`). Contains duplicates with the same or a new `ticket_id`.
+        columns:
+          - name: ticket_id
+            data_type: text
+            description: Ticket ID.
+          - name: user_id
+            data_type: text
+            description: Customer.
+          - name: order_id
+            data_type: text
+            description: Related order; can point to a non-existent order.
+          - name: issue_category
+            data_type: text
+            description: Issue category (`late_delivery`, `wrong_charge`, ...); inconsistent case and spelling.
+          - name: csat_score
+            data_type: text
+            description: Customer satisfaction score, 1–5; null when not rated.
+          - name: created_at
+            data_type: text
+            description: Ticket time, ISO or `MM/DD/YYYY`; occasionally earlier than the related order.
+          - name: contact_channel
+            data_type: text
+            description: Contact channel.
+          - name: handle_minutes
+            data_type: text
+            description: Agent handling time, minutes; null when not recorded, ×10 outliers for tickets left open.
+          - name: reopen_count
+            data_type: text
+            description: Times the ticket was reopened.
+          - name: agent_cost_usd
+            data_type: text
+            description: Agent cost of the ticket, USD.
+          - name: tags
+            data_type: text
+            description: JSON array of tags, present on some tickets.
+            config:
+              meta: {optional: true}
+          - &source_file
+            name: _source_file
+            data_type: text
+            description: '{{ doc("col_source_file") }}'
+          - &source_row
+            name: _source_row
+            data_type: bigint
+            description: '{{ doc("col_source_row") }}'
+          - &loaded_at
+            name: _loaded_at
+            data_type: timestamp
+            description: '{{ doc("col_loaded_at") }}'
+
+      - name: reviews
+        config:
+          meta: {contains_pii: true}
+        description: Customer reviews (`reviews.csv`), linked to orders and, where a complaint exists, to tickets.
+        columns:
+          - name: review_id
+            data_type: text
+            description: Review ID; duplicates share the same value.
+          - name: order_id
+            data_type: text
+            description: Reviewed order.
+          - name: user_id
+            data_type: text
+            description: Customer.
+          - name: product_id
+            data_type: text
+            description: Reviewed product.
+          - name: ticket_id
+            data_type: text
+            description: Related support ticket, if any.
+          - name: rating
+            data_type: text
+            description: Rating, 1–5.
+          - name: review_text
+            data_type: text
+            description: Review text.
+          - name: review_date
+            data_type: text
+            description: Review date.
+          - name: source
+            data_type: text
+            description: Where the review was left.
+          - name: helpful_votes
+            data_type: text
+            description: Helpful votes.
+          - name: collected_at
+            data_type: text
+            description: When the review was collected into the export.
+          - *source_file
+          - *source_row
+          - *loaded_at
+
+      - name: crm_events
+        description: >
+          Email and SMS event log (`crm_events.csv`): sends, opens, clicks, unsubscribes, bounces, spam complaints.
+          Contains duplicate events, anonymous events and automated opens (Apple Mail Privacy Protection).
+        columns:
+          - name: event_id
+            data_type: text
+            description: Event ID.
+            data_tests:
+              - not_null
+              # known duplicates: kept as a warning to track their share
+              - unique:
+                  config:
+                    severity: warn
+          - name: event_time
+            data_type: text
+            description: Event time, ISO or `MM/DD/YYYY HH:MM:SS`.
+          - name: event_type
+            data_type: text
+            description: "`sent`, `opened`, `clicked`, `unsubscribed`, `bounced`, `spam_complaint`; inconsistent case."
+          - name: user_id
+            data_type: text
+            description: Recipient; null for anonymous events.
+          - name: message_id
+            data_type: text
+            description: Message; groups events of one send.
+          - name: campaign_type
+            data_type: text
+            description: Flow or campaign type, e.g. `welcome`, `replenishment_reminder`, `winback`, `sub_at_risk`, biweekly newsletters.
+          - name: campaign_name
+            data_type: text
+            description: Campaign or flow step (`welcome_1`, `winback_2`, ...).
+          - name: channel
+            data_type: text
+            description: "`email` or `sms`."
+          - name: related_order_id
+            data_type: text
+            description: Order that triggered the message (post-purchase flows).
+          - name: subscription_id
+            data_type: text
+            description: Subscription that triggered the message.
+          - name: promo_code
+            data_type: text
+            description: Promo code included in the message.
+          - name: attributed_order_id
+            data_type: text
+            description: Order attributed to a click within 2 days. Reported, not used to justify spend (D-021).
+          - *source_file
+          - *source_row
+          - *loaded_at
+
+      - name: marketing_spend
+        description: >
+          Ad platform export by day, channel and campaign (`marketing_spend.csv`), including fixed monthly
+          costs (CRM platform, SEO retainer) spread by day. Overlaps with `sheets.daily_spend` (O-001).
+        columns:
+          - name: date
+            data_type: text
+            description: Spend date, ISO or `MM/DD/YYYY`.
+          - name: channel_id
+            data_type: text
+            description: Channel; null or `99` (not in the channel reference) on some rows.
+          - name: campaign
+            data_type: text
+            description: Campaign; matches `users.utm_campaign` after normalization.
+          - name: impressions
+            data_type: text
+            description: Impressions; empty for fixed costs.
+          - name: clicks
+            data_type: text
+            description: Clicks; empty for fixed costs.
+          - name: spend_usd
+            data_type: text
+            description: Spend, USD. Text amounts (`$1,234.50`), nulls, negative credits and ×10 outliers occur.
+          - name: platform_reported_signups
+            data_type: text
+            description: Signups claimed by the platform (overstated).
+          - name: platform_reported_revenue
+            data_type: text
+            description: >
+              Revenue claimed by the platform within 7 days of signup; ignores cancellations and returns
+              and is overstated. Used only for Platform ROAS (D-019).
+          - *source_file
+          - *source_row
+          - *loaded_at
+
+      - name: marketing_channels
+        description: Channel reference (`marketing_channels.csv`), maintained manually.
+        columns:
+          - name: channel_id
+            data_type: text
+            description: Channel ID.
+          - name: utm_source
+            data_type: text
+            description: Canonical channel key, equal to the cleaned `users.acquisition_channel`; occasional padding.
+          - name: channel_name
+            data_type: text
+            description: Platform name (Google Ads, Meta Ads, TikTok Ads, ...); inconsistent case.
+          - name: channel_type
+            data_type: text
+            description: "`paid_search`, `paid_social`, `organic`, `owned`, `offline`."
+          - *source_file
+          - *source_row
+          - *loaded_at
+
+      - name: marketing_campaign_events
+        description: Campaign launches, pauses, resumes and retirements (`marketing_campaign_events.csv`).
+        columns:
+          - name: date
+            data_type: text
+            description: Event date, ISO or `MM/DD/YYYY`.
+          - name: channel_id
+            data_type: text
+            description: Channel.
+          - name: campaign
+            data_type: text
+            description: Campaign.
+          - name: event
+            data_type: text
+            description: "`launched`, `paused`, `resumed`, `retired`; inconsistent case and padding."
+          - name: reason
+            data_type: text
+            description: Reason for a pause or replacement; sometimes missing for pauses.
+          - *source_file
+          - *source_row
+          - *loaded_at

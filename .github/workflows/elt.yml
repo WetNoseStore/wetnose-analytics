@@ -1,0 +1,86 @@
+name: ELT (raw → dbt)
+
+on:
+  schedule:
+    # after the daily source refresh (the last one finishes around 14:10 UTC)
+    - cron: "45 14 * * *"
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: "Reload raw in full"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: elt
+  cancel-in-progress: false
+
+jobs:
+  elt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DESTINATION: bigquery
+      DBT_TARGET: prod
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      RUNTIME__DLTHUB_TELEMETRY: "false"
+      ANALYTICS_DB_URI: ${{ secrets.ANALYTICS_DB_URI }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET }}
+      MARKETING_BUCKET: ${{ vars.MARKETING_BUCKET }}
+      GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      DESTINATION__BIGQUERY__CREDENTIALS: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+      DESTINATION__BIGQUERY__LOCATION: ${{ vars.BQ_LOCATION || 'US' }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      BQ_LOCATION: ${{ vars.BQ_LOCATION || 'US' }}
+      GCP_KEYFILE_PATH: ${{ github.workspace }}/gcp-key.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Load raw
+        run: |
+          FLAGS=""
+          # full reload on Sundays and on request: catches changes older than the incremental lookback
+          if [ "${{ inputs.full_refresh }}" = "true" ] || [ "$(date -u +%u)" = "7" ]; then
+            FLAGS="--full-refresh"
+          fi
+          uv run python -m ingestion.pipeline --source all $FLAGS
+
+      - name: Write GCP key for dbt
+        env:
+          GCP_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+        run: printf '%s' "$GCP_KEY" > "$GCP_KEYFILE_PATH"
+
+      - name: dbt source freshness
+        working-directory: dbt
+        run: |
+          uv run dbt deps
+          uv run dbt source freshness --profiles-dir .
+
+      - name: dbt build
+        working-directory: dbt
+        run: uv run dbt build --profiles-dir .
+
+      - name: Upload dbt artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-artifacts
+          path: |
+            dbt/target/run_results.json
+            dbt/target/manifest.json
+            dbt/target/sources.json
+          retention-days: 14
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$GCP_KEYFILE_PATH"

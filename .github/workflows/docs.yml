@@ -1,0 +1,60 @@
+name: dbt docs
+
+on:
+  push:
+    branches: [main]
+    paths: ["dbt/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DBT_TARGET: dev
+      DUCKDB_PATH: /tmp/docs.duckdb
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+
+      # Catalog is built from empty, typed source tables: the site documents structure and lineage,
+      # never data, and does not depend on warehouse credentials.
+      - name: Generate dbt docs
+        working-directory: dbt
+        run: |
+          uv run dbt deps
+          uv run dbt run-operation create_source_stubs --profiles-dir .
+          uv run dbt seed --profiles-dir .
+          uv run dbt run --empty --profiles-dir .
+          uv run dbt docs generate --static --profiles-dir .
+          mkdir -p site
+          cp target/static_index.html site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dbt/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

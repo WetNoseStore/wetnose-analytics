@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DBT_TARGET: dev
+      DUCKDB_PATH: /tmp/ci.duckdb
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      RUNTIME__DLTHUB_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Python lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Python tests
+        run: uv run pytest
+
+      - name: SQL lint
+        run: uv run sqlfluff lint dbt/models
+
+      # Every model is built and tested against empty source tables typed from the source YAML:
+      # catches SQL, ref and type errors without warehouse credentials. Unit tests run on fixtures.
+      - name: dbt build on empty sources
+        working-directory: dbt
+        run: |
+          uv run dbt deps
+          uv run dbt run-operation create_source_stubs --profiles-dir .
+          uv run dbt build --empty --profiles-dir .

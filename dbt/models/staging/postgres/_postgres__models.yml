@@ -1,0 +1,306 @@
+version: 2
+
+models:
+  - name: stg_postgres__orders
+    description: >
+      One row per order. Renamed keys, UTC timestamps plus New York calendar dates, normalized
+      shipping state. PII address fields are dropped.
+    columns:
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_postgres__users')
+                field: customer_id
+      - name: status_id
+        description: Order status key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_postgres__order_statuses')
+                field: status_id
+      - name: currency_id
+        description: Order currency key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_postgres__currencies')
+                field: currency_id
+      - name: promo_code_id
+        description: Applied promo code; null if none.
+      - name: subscription_id
+        description: Subscription that generated the order; null for one-off orders.
+      - name: warehouse_id
+        description: Shipping fulfillment center.
+      - name: items_amount
+        description: Merchandise value before discount, USD.
+      - name: discount_amount
+        description: Raw discount, USD; cleaned in `int_orders__economics`.
+      - name: shipping_amount
+        description: Shipping fee paid by the customer, USD.
+      - name: tax_amount
+        description: Sales tax, USD. Not revenue.
+      - name: total_amount
+        description: Amount charged including tax. Not used for revenue (D-016).
+      - name: shipping_cost_usd
+        description: Carrier and packaging cost, USD.
+      - name: fulfillment_cost_usd
+        description: Pick and pack cost, USD.
+      - name: payment_fee_usd
+        description: Payment processing fee, USD.
+      - name: parcel_count
+        description: Parcels shipped.
+      - name: shipped_weight_lb
+        description: Shipped weight, lb.
+      - name: shipping_state
+        description: Shipping state code, uppercased; null when missing.
+      - name: shipping_country
+        description: Shipping country, uppercased.
+      - name: ordered_at
+        description: Order time, UTC.
+      - name: order_date
+        description: Order date, America/New_York.
+      - name: estimated_delivery_date
+        description: Promised delivery date.
+      - name: delivered_at
+        description: Delivery time, UTC.
+      - name: delivered_date
+        description: Delivery date, America/New_York.
+
+  - name: stg_postgres__order_items
+    description: >
+      One row per source order line, duplicates included. Use `int_order_items__deduplicated`
+      for quantities and amounts.
+    columns:
+      - name: order_item_id
+        description: Order line ID.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_postgres__orders')
+                field: order_id
+      - name: product_id
+        description: Product.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_postgres__products')
+                field: product_id
+      - name: quantity
+        description: Units.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: unit_price
+        description: Selling price per unit, USD.
+      - name: unit_cost_usd
+        description: Unit cost at the time of sale, USD.
+
+  - name: stg_postgres__order_statuses
+    description: Order status reference. One row per status.
+    columns:
+      - name: status_id
+        description: Status key.
+        data_tests: [unique, not_null]
+      - name: order_status
+        description: '{{ doc("col_order_status") }}'
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [processing, shipped, completed, cancelled, returned]
+
+  - name: stg_postgres__currencies
+    description: Currency reference, one row per currency; used to check that every order is in USD.
+    columns:
+      - name: currency_id
+        description: Currency key.
+        data_tests: [unique, not_null]
+      - name: currency_code
+        description: ISO 4217 code.
+        data_tests: [unique, not_null]
+      - name: is_base
+        description: True for USD.
+
+  - name: stg_postgres__promo_codes
+    description: Promo code reference. One row per promo code.
+    columns:
+      - name: promo_code_id
+        description: Promo code key.
+        data_tests: [unique, not_null]
+      - name: promo_code
+        description: Code, uppercased.
+      - name: discount_type
+        description: "`percent` (share of merchandise value) or `fixed` (USD amount), mapped from source `percentage` / `fixed_amount`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [percent, fixed]
+      - name: discount_value
+        description: Percent or USD.
+      - name: min_order_amount_usd
+        description: Minimum merchandise value, USD.
+      - name: valid_from
+        description: Validity start.
+      - name: valid_to
+        description: Validity end.
+
+  - name: stg_postgres__products
+    description: Product catalog. One row per product.
+    columns:
+      - name: product_id
+        description: Product key.
+        data_tests: [unique, not_null]
+      - name: category_id
+        description: Category.
+      - name: sku
+        description: SKU, uppercased.
+        data_tests: [unique, not_null]
+      - name: product_name
+        description: Product name.
+      - name: pet_type
+        description: "`cat`, `dog` or `all`."
+      - name: list_price_usd
+        description: Current list price, USD.
+      - name: unit_cost_usd
+        description: Current unit cost, USD.
+      - name: weight_lb
+        description: Unit weight, lb.
+      - name: created_at
+        description: Catalog entry time.
+
+  - name: stg_postgres__users
+    description: >
+      One row per signup. PII is dropped. Acquisition channel is mapped to canonical values through
+      the `channel_aliases` seed; `utm_campaign` is lowercased, trimmed and uses `_` as separator.
+    columns:
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests: [unique, not_null]
+      - name: signed_up_at
+        description: Signup time, UTC, as recorded.
+      - name: signup_date
+        description: Signup date, America/New_York, as recorded.
+      - name: acquisition_channel_raw
+        description: Raw channel after `lower(trim())`; kept to audit the mapping.
+      - name: acquisition_channel
+        description: '{{ doc("col_acquisition_channel") }}'
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [google, instagram, tiktok, organic, direct, offline_store, unknown]
+      - name: utm_campaign
+        description: Normalized acquisition campaign; null for non-paid channels and lost values.
+      - name: is_future_signup
+        description: Signup time later than now; excluded from signup counts.
+      - name: is_pre_launch_signup
+        description: Signup date before the store launch (`var('store_launch_date')`); excluded from signup counts.
+
+  - name: stg_postgres__payments
+    description: One row per payment.
+    columns:
+      - name: payment_id
+        description: Payment key.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests:
+          - not_null
+          - unique:
+              config:
+                severity: warn
+      - name: amount
+        description: Amount charged, USD.
+      - name: payment_method
+        description: Payment method, lowercased.
+      - name: payment_status
+        description: "`paid`, `refunded`, `failed`."
+      - name: paid_at
+        description: Payment time, UTC.
+
+  - name: stg_postgres__returns
+    description: One row per return request.
+    columns:
+      - name: return_id
+        description: Return key.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: '{{ doc("col_order_id") }}'
+        data_tests: [not_null]
+      - name: order_item_id
+        description: Returned order line.
+        data_tests: [not_null]
+      - name: returned_quantity
+        description: Units returned.
+      - name: return_reason
+        description: Customer-stated reason.
+      - name: refund_amount
+        description: Refund, USD.
+      - name: return_status
+        description: "`requested`, `approved`, `refunded`, `rejected`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [requested, approved, refunded, rejected]
+      - name: disposition
+        description: "`restocked`, `written_off`; null if rejected."
+      - name: return_shipping_cost_usd
+        description: Return label cost, USD.
+      - name: return_handling_cost_usd
+        description: Return handling cost, USD.
+      - name: requested_at
+        description: Request time, UTC.
+      - name: requested_date
+        description: Request date, America/New_York; returns are reported by this date.
+      - name: refunded_at
+        description: Refund time, UTC.
+
+  - name: stg_postgres__subscriptions
+    description: One row per subscription. Cancellation reasons normalized to snake_case.
+    columns:
+      - name: subscription_id
+        description: Subscription key.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests: [not_null]
+      - name: product_id
+        description: Subscribed product.
+      - name: quantity
+        description: Units per delivery.
+      - name: frequency_days
+        description: Days between deliveries.
+      - name: discount_pct
+        description: Subscriber discount, %.
+      - name: subscription_status
+        description: "`active`, `paused`, `cancelled`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [active, paused, cancelled]
+      - name: started_at
+        description: Start time, UTC.
+      - name: paused_at
+        description: Pause time, UTC.
+      - name: cancelled_at
+        description: Cancellation time, UTC.
+      - name: next_order_date
+        description: Next scheduled order.
+      - name: resume_date
+        description: Planned resume date.
+      - name: cancel_reason
+        description: Cancellation reason, snake_case.

@@ -1,0 +1,43 @@
+version: 2
+
+# The store database overwrites order and subscription state in place and has no status-change
+# timestamps. Daily snapshots keep that history from the first production run onward (D-036).
+# Resolution is one ELT run: dbt_valid_from is when the change was detected, not when it happened.
+snapshots:
+  - name: snp_postgres__orders
+    relation: source('postgres', 'orders')
+    description: >
+      SCD2 history of order state: status, delivery and cost fields. One row per order per detected
+      change. Source for status transition dates (shipped, cancelled, returned) that the source lacks.
+    config:
+      unique_key: order_id
+      strategy: check
+      check_cols:
+        - status_id
+        - delivered_at
+        - estimated_delivery_date
+        - warehouse_id
+        - shipping_cost
+        - fulfillment_cost
+        - payment_fee
+      hard_deletes: invalidate
+
+  - name: snp_postgres__subscriptions
+    relation: source('postgres', 'subscriptions')
+    description: >
+      SCD2 history of subscription state. Complements `subscription_events` with point-in-time
+      status, quantity, interval and next order date. One row per subscription per detected change.
+    config:
+      unique_key: subscription_id
+      strategy: check
+      check_cols:
+        - status
+        - product_id
+        - quantity
+        - frequency_days
+        - discount_pct
+        - next_order_date
+        - paused_at
+        - resume_date
+        - cancelled_at
+      hard_deletes: invalidate

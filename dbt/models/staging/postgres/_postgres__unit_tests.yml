@@ -1,0 +1,17 @@
+version: 2
+
+unit_tests:
+  - name: test_promo_discount_type_mapped_from_source_values
+    description: >
+      The store database stores `percentage` / `fixed_amount`; downstream logic expects `percent` / `fixed`.
+      Without the mapping every percentage code would be applied as a fixed USD amount.
+    model: stg_postgres__promo_codes
+    given:
+      - input: source('postgres', 'promo_codes')
+        rows:
+          - {promo_code_id: 1, code: " welcome10 ", discount_type: percentage, discount_value: 10}
+          - {promo_code_id: 2, code: SAVE5, discount_type: Fixed_Amount, discount_value: 5}
+    expect:
+      rows:
+        - {promo_code_id: 1, promo_code: WELCOME10, discount_type: percent, discount_value: 10}
+        - {promo_code_id: 2, promo_code: SAVE5, discount_type: fixed, discount_value: 5}
