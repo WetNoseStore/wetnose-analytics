@@ -1,6 +1,9 @@
 # Environment setup
 
 ## Local (no cloud)
+Python 3.12 is pinned in `.python-version`; `uv` downloads it if it is not installed.
+On Windows, install `uv` in PowerShell: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh   # environment manager
 cp .env.example .env                               # fill in ANALYTICS_DB_URI and Supabase keys

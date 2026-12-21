@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import dlt
 from dlt.sources import DltResource
 from dlt.sources.sql_database import sql_table
+from sqlalchemy.pool import NullPool
 
 DAY = 24 * 60 * 60
 
@@ -75,6 +76,9 @@ def _resource(credentials: str, spec: TableSpec, full_refresh: bool) -> DltResou
         reflection_level="full_with_precision",
         backend="sqlalchemy",
         excluded_columns=list(spec.excluded_columns) or None,
+        # dlt creates one engine per table; a pooled engine would hold its connection until the load ends
+        # and exhaust the Supabase session pooler (15 clients)
+        engine_kwargs={"poolclass": NullPool},
     )
     # merge updates rows by primary key, which dlt reads from the Postgres schema.
     disposition = "replace" if full_refresh or spec.mode == "replace" else "merge"

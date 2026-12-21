@@ -2,6 +2,10 @@
 dlthub_telemetry = false
 log_level = "WARNING"
 
+[extract]
+# read tables one at a time: one database connection per load instead of one per table
+next_item_mode = "fifo"
+
 [normalize]
 # the raw layer keeps columns as delivered, nested structures are not unpacked
 max_nesting = 0
