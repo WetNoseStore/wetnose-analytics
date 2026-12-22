@@ -3,9 +3,8 @@ version: 2
 sources:
   - name: sheets
     description: >
-      Google Sheets with marketing data, fully replaced on every load into `raw_sheets` as displayed
-      text. Same structure as the `marketing_*.csv` files in Storage; which source is the source of
-      truth for spend is open decision O-001.
+      Marketing workbook in Google Sheets, the source of ad spend. Fully replaced on every load into
+      `raw_sheets`: cell values as text, independent of the sheet locale (D-060).
     schema: raw_sheets
     config:
       meta:
@@ -21,6 +20,9 @@ sources:
         columns:
           - name: channel_id
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Channel ID.
           - name: utm_source
             data_type: text
@@ -49,27 +51,57 @@ sources:
         columns:
           - name: date
             data_type: text
+            data_tests:
+              # a real date cell is delivered as displayed: a new sheet format must stop the build (D-060)
+              - parses_as:
+                  arguments: {parser: date}
             description: Spend date, ISO or `MM/DD/YYYY`.
           - name: channel_id
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Channel; null or `99` (not in the channel reference) on some rows.
           - name: campaign
             data_type: text
             description: Campaign; matches `users.utm_campaign` after normalization.
           - name: impressions
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Impressions; empty for fixed costs.
           - name: clicks
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Clicks; empty for fixed costs.
           - name: spend_usd
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: number}
+              # "18,71" would be read as 1871: a comma is allowed only before three digits
+              - dbt_utils.expression_is_true:
+                  arguments:
+                    expression: "is null or (spend_usd not like '%,_' and spend_usd not like '%,__')"
             description: Spend, USD. Text amounts (`$1,234.50`), nulls, negative credits and ×10 outliers occur.
           - name: platform_reported_signups
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Signups claimed by the platform (overstated).
           - name: platform_reported_revenue
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: number}
+              # "18,71" would be read as 1871: a comma is allowed only before three digits
+              - dbt_utils.expression_is_true:
+                  arguments:
+                    expression: "is null or (platform_reported_revenue not like '%,_' and platform_reported_revenue not like '%,__')"
             description: >
               Revenue claimed by the platform within 7 days of signup; ignores cancellations and returns
               and is overstated. Used only for Platform ROAS (D-019).
@@ -82,9 +114,16 @@ sources:
         columns:
           - name: date
             data_type: text
+            data_tests:
+              # a real date cell is delivered as displayed: a new sheet format must stop the build (D-060)
+              - parses_as:
+                  arguments: {parser: date}
             description: Event date, ISO or `MM/DD/YYYY`.
           - name: channel_id
             data_type: text
+            data_tests:
+              - parses_as:
+                  arguments: {parser: integer}
             description: Channel.
           - name: campaign
             data_type: text

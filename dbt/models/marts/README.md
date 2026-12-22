@@ -1,6 +1,6 @@
 # Marts
 
-Facts and dimensions for analysis and the web app. Notebooks and the app read only from here.
+Facts and dimensions for analysis and the web app. Notebooks and the app read only from here; the exploratory notebook also reads `staging` (D-063).
 Metric definitions: [docs/metrics.md](../../../docs/metrics.md).
 
 | Model | Grain | Status |

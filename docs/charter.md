@@ -125,6 +125,7 @@ return rate, email unsubscribes. Exact definitions: [metrics dictionary](metrics
 | --- | --- | --- |
 | Reproducible pipeline: raw → staging → marts in BigQuery, with tests and dbt docs | Data team | 1–3 |
 | Data quality report | Data team, source owners | 2 |
+| Exploratory analysis notebook with hypotheses | Analysts | 2 |
 | Analysis notebooks, one per analysis task | Analysts | 4–5 |
 | Churn risk scores for CRM | CRM manager | 4 |
 | A/B test design and intervention impact assessment | CEO, CRM, Operations | 5 |
@@ -160,7 +161,7 @@ and a final presentation in week 12.
 | Source | Contents | Refresh |
 | --- | --- | --- |
 | Postgres (Supabase) | Customers, orders, line items, payments, returns, subscriptions and their events, fulfillment centers, purchase orders, inventory movements | Daily |
-| Supabase Storage | Support tickets (JSON), reviews, CRM events, marketing exports (CSV) | Daily, full file |
+| Supabase Storage | Support tickets (JSON), reviews, CRM events | Daily, full file |
 | Google Sheets | Channel reference, daily spend, campaign events | Daily |
 
 Owners, access, grain, keys, known quality issues, PII and metric coverage per table: [source audit](source-audit.md).

@@ -1,10 +1,15 @@
 # Analysis
 
-One notebook per Phase 4–5 analysis task. Notebooks read only from `marts`.
-First cell: the question and the conclusion. Last cell: the recommended action and what it is worth.
+One notebook per analysis task. First cell: the question and the conclusion. Last cell: the recommended
+action and what it is worth. Notebooks 01–12 read only from `marts`.
+
+`00_eda.ipynb` comes earlier (Phase 2, D-063): after the staging models for file exports and the marketing
+workbook, before the remaining marts. It reads `staging`, `fct_orders` and `dim_customers`, never raw. Each section goes
+question → chart → finding → next step; the last section lists 5–7 hypotheses for the notebooks below.
 
 | Notebook | Task | Charter question |
 | --- | --- | --- |
+| `00_eda.ipynb` | Exploratory analysis: trends and seasonality, order value and purchase intervals, unprofitable orders, channels, open data questions | All |
 | `01_retention_diagnostics.ipynb` | 4.1 Retention drop diagnostics | Q1 |
 | `02_churn_drivers.ipynb` | 4.2 Churn drivers | Q2 |
 | `03_subscriptions.ipynb` | 4.3 Subscriptions | Q1, Q2 |

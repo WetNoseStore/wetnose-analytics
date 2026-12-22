@@ -1,0 +1,158 @@
+version: 2
+
+models:
+  - name: stg_storage__support_tickets
+    description: >
+      One row per support ticket. Repeated IDs and copies under a new ID within 5 seconds are removed; invalid
+      scores, times and costs are null (D-061).
+    data_tests:
+      # tickets arrive daily: a file that stopped updating upstream passes the load-time freshness check (D-066)
+      - dbt_utils.recency:
+          arguments: {datepart: day, field: created_at, interval: 3}
+          config: {severity: warn}
+    columns:
+      - name: ticket_id
+        description: Ticket ID.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: '{{ doc("col_customer_id") }}'
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_postgres__users'), field: customer_id}
+      - name: order_id
+        description: Related order as recorded; some orders do not exist.
+        data_tests:
+          # known defect, set to null in the marts (D-065)
+          - relationships:
+              arguments: {to: ref('stg_postgres__orders'), field: order_id}
+              config: {severity: warn}
+      - name: issue_category
+        description: Issue category, e.g. `late_delivery`.
+        data_tests: [not_null]
+      - name: contact_channel
+        description: Contact channel.
+      - name: csat_score
+        description: Customer satisfaction, 1–5; null when not rated or outside the scale.
+      - name: handle_minutes
+        description: Agent handling time, minutes; null when missing or an outlier.
+      - name: agent_cost_usd
+        description: >
+          Agent cost, USD; null when missing or when handling time is an outlier. Totals count these tickets at
+          the average cost.
+      - name: is_handle_time_outlier
+        description: Recorded handling time is above 4 times the average for its category, channel and reopen count.
+      - name: reopen_count
+        description: Times the ticket was reopened.
+      - name: created_at
+        description: Ticket time, UTC. Can be earlier than the order; exclude such tickets from timing.
+        data_tests: [not_null]
+      - name: created_date
+        description: Ticket date, America/New_York.
+
+  - name: stg_storage__reviews
+    description: >
+      One row per review; copies with the same or a new ID are removed (D-061). The review text stays in raw:
+      it can contain personal data.
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: day, field: review_date, interval: 7}
+          config: {severity: warn}
+    columns:
+      - name: review_id
+        description: Review ID.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Reviewed order as recorded; some orders do not exist.
+        data_tests:
+          # known defect, set to null in the marts (D-065)
+          - relationships:
+              arguments: {to: ref('stg_postgres__orders'), field: order_id}
+              config: {severity: warn}
+      - name: customer_id
+        description: Customer; null when missing in the export, taken from the order in the marts.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_postgres__users'), field: customer_id}
+      - name: product_id
+        description: Reviewed product.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_postgres__products'), field: product_id}
+      - name: ticket_id
+        description: Related support ticket; null if none.
+      - name: rating
+        description: Rating, 1–5; text such as `5 stars`, `3/5` or `five` is parsed; null when missing or outside the scale.
+      - name: has_review_text
+        description: The review has a text, not only a rating.
+      - name: review_source
+        description: Where the review was left.
+      - name: helpful_votes
+        description: Helpful votes.
+      - name: reviewed_at
+        description: Review time, UTC; null when the export has the date only.
+      - name: review_date
+        description: Review date, America/New_York; a date without a time is kept as recorded.
+        data_tests: [not_null]
+      - name: collected_at
+        description: Time the review was added to the export, UTC.
+
+  - name: stg_storage__crm_events
+    description: >
+      One row per email or SMS event; repeated `event_id` removed (D-061). Automated opens are included:
+      `fct_crm_events` separates them (D-059).
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: day, field: event_at, interval: 3}
+          config: {severity: warn}
+    columns:
+      - name: event_id
+        description: Event ID.
+        data_tests: [unique, not_null]
+      - name: message_id
+        description: Message; groups the events of one send.
+        data_tests: [not_null]
+      - name: customer_id
+        description: Recipient; when missing on an open or click, taken from the send of the same message.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_postgres__users'), field: customer_id}
+      - name: event_type
+        description: "`sent`, `opened`, `clicked`, `unsubscribed`, `bounced` or `spam_complaint`."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [sent, opened, clicked, unsubscribed, bounced, spam_complaint]
+      - name: message_channel
+        description: "`email` or `sms`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [email, sms]
+      - name: campaign_type
+        description: Flow or campaign type, e.g. `welcome`, `winback`.
+      - name: campaign_name
+        description: Campaign or flow step, e.g. `welcome_1`.
+      - name: related_order_id
+        description: Order that triggered the message.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_postgres__orders'), field: order_id}
+      - name: subscription_id
+        description: Subscription that triggered the message.
+      - name: promo_code
+        description: Promo code in the message, uppercase.
+      - name: attributed_order_id
+        description: Order within 48 hours after the click. Reported, not used to justify spend (D-021).
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_postgres__orders'), field: order_id}
+      - name: event_at
+        description: Event time, UTC.
+        data_tests: [not_null]
+      - name: event_date
+        description: Event date, America/New_York.
+      - name: has_seconds
+        description: False when the export rounds the time down to the minute; open delays are not reliable then.

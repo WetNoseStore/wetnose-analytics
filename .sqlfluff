@@ -12,6 +12,12 @@ apply_dbt_builtins = True
 to_local_date = {% macro to_local_date(ts) %}date({{ ts }}){% endmacro %}
 days_between = {% macro days_between(a, b) %}date_diff({{ b }}, {{ a }}, day){% endmacro %}
 month_start = {% macro month_start(d) %}date_trunc({{ d }}, month){% endmacro %}
+try_cast = {% macro try_cast(e, type) %}safe_cast({{ e }} as {{ type }}){% endmacro %}
+text_to_date = {% macro text_to_date(c) %}date({{ c }}){% endmacro %}
+text_to_timestamp = {% macro text_to_timestamp(c) %}timestamp({{ c }}){% endmacro %}
+text_to_local_date = {% macro text_to_local_date(c) %}date({{ c }}){% endmacro %}
+text_to_number = {% macro text_to_number(c) %}safe_cast({{ c }} as numeric){% endmacro %}
+text_to_rating = {% macro text_to_rating(c) %}safe_cast({{ c }} as numeric){% endmacro %}
 
 [sqlfluff:indentation]
 tab_space_size = 4

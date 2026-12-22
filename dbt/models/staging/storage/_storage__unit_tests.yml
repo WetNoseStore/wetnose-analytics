@@ -1,0 +1,75 @@
+version: 2
+
+unit_tests:
+  - name: test_support_tickets_copies_and_invalid_values
+    description: >
+      Ticket 1 is exported twice under its ID and once as ticket 2 three seconds later: one row stays.
+      Ticket 3 repeats it an hour later and is a separate ticket. CSAT 6 becomes null. Ticket 9 took 10 times the
+      usual time: time and cost become null. 01:30 UTC is still the previous day in New York.
+    model: stg_storage__support_tickets
+    given:
+      - input: source('storage', 'support_tickets')
+        rows:
+          - {_source_row: 1, ticket_id: "1", user_id: "5", order_id: "10", issue_category: Late Delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "5", created_at: "2025-07-11 01:30:00"}
+          - {_source_row: 2, ticket_id: "1", user_id: "5", order_id: "10", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "5", created_at: "2025-07-11 01:30:03"}
+          - {_source_row: 3, ticket_id: "2", user_id: "5", order_id: "10", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "5", created_at: "2025-07-11 01:30:03"}
+          - {_source_row: 4, ticket_id: "3", user_id: "5", order_id: "10", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "6", created_at: "2025-07-11 02:30:00"}
+          - {_source_row: 5, ticket_id: "4", user_id: "6", order_id: "11", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: null, created_at: "2025-07-12 15:00:00"}
+          - {_source_row: 6, ticket_id: "5", user_id: "7", order_id: "12", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: null, agent_cost_usd: null, csat_score: "4", created_at: "2025-07-12 15:00:00"}
+          - {_source_row: 7, ticket_id: "6", user_id: "8", order_id: "13", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "4", created_at: "2025-07-12 15:00:00"}
+          - {_source_row: 8, ticket_id: "7", user_id: "9", order_id: "14", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "4", created_at: "2025-07-12 15:00:00"}
+          - {_source_row: 9, ticket_id: "8", user_id: "10", order_id: "15", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "10", agent_cost_usd: "4", csat_score: "4", created_at: "2025-07-12 15:00:00"}
+          - {_source_row: 10, ticket_id: "9", user_id: "11", order_id: "16", issue_category: late_delivery, contact_channel: email, reopen_count: "0", handle_minutes: "100", agent_cost_usd: "40", csat_score: "2", created_at: "2025-07-12 15:00:00"}
+    expect:
+      rows:
+        - {ticket_id: 1, issue_category: late_delivery, csat_score: 5, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-10}
+        - {ticket_id: 3, issue_category: late_delivery, csat_score: null, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-10}
+        - {ticket_id: 4, issue_category: late_delivery, csat_score: null, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-12}
+        - {ticket_id: 5, issue_category: late_delivery, csat_score: 4, handle_minutes: null, agent_cost_usd: null, is_handle_time_outlier: false, created_date: 2025-07-12}
+        - {ticket_id: 6, issue_category: late_delivery, csat_score: 4, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-12}
+        - {ticket_id: 7, issue_category: late_delivery, csat_score: 4, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-12}
+        - {ticket_id: 8, issue_category: late_delivery, csat_score: 4, handle_minutes: 10, agent_cost_usd: 4, is_handle_time_outlier: false, created_date: 2025-07-12}
+        - {ticket_id: 9, issue_category: late_delivery, csat_score: 2, handle_minutes: null, agent_cost_usd: null, is_handle_time_outlier: true, created_date: 2025-07-12}
+
+  - name: test_reviews_copies_ratings_and_dates
+    description: >
+      Reviews 1 and 2 have the same content: one row stays. Text ratings are parsed, 6 is outside the scale.
+      A date without a time stays the same calendar date; 02:00 UTC is the previous day in New York.
+    model: stg_storage__reviews
+    given:
+      - input: source('storage', 'reviews')
+        rows:
+          - {_source_row: 1, review_id: "1", order_id: "10", user_id: "5", product_id: "7", rating: 5 stars, review_text: " Great ", review_date: "2025-07-10 02:00:00"}
+          - {_source_row: 2, review_id: "1", order_id: "10", user_id: "5", product_id: "7", rating: 5 stars, review_text: " Great ", review_date: "2025-07-10 02:00:00"}
+          - {_source_row: 3, review_id: "2", order_id: "10", user_id: "5", product_id: "7", rating: 5 stars, review_text: " Great ", review_date: "2025-07-10 02:00:00"}
+          - {_source_row: 4, review_id: "3", order_id: "11", user_id: "", product_id: "7", rating: "3/5", review_text: "", review_date: 07/12/2025}
+          - {_source_row: 5, review_id: "4", order_id: "12", user_id: "6", product_id: "8", rating: "6", review_text: Ok, review_date: "2025-07-13 15:00:00"}
+          - {_source_row: 7, review_id: "6", order_id: "14", user_id: "8", product_id: "8", rating: Four, review_text: Ok, review_date: "2025-07-13 15:00:00"}
+          - {_source_row: 8, review_id: "7", order_id: "15", user_id: "8", product_id: "8", rating: "★★★★★", review_text: Ok, review_date: "2025-07-13 15:00:00"}
+          - {_source_row: 6, review_id: "5", order_id: "13", user_id: "8", product_id: "8", rating: "", review_text: Ok, review_date: "2025-07-13 15:00:00"}
+    expect:
+      rows:
+        - {review_id: 1, customer_id: 5, rating: 5, has_review_text: true, review_date: 2025-07-09}
+        - {review_id: 3, customer_id: null, rating: 3, has_review_text: false, review_date: 2025-07-12}
+        - {review_id: 4, customer_id: 6, rating: null, has_review_text: true, review_date: 2025-07-13}
+        - {review_id: 6, customer_id: 8, rating: 4, has_review_text: true, review_date: 2025-07-13}
+        - {review_id: 7, customer_id: 8, rating: 5, has_review_text: true, review_date: 2025-07-13}
+        - {review_id: 5, customer_id: 8, rating: null, has_review_text: true, review_date: 2025-07-13}
+
+  - name: test_crm_events_types_times_and_customer
+    description: >
+      Repeated event 2 is removed, event types get one spelling, an open without a customer takes it from the
+      send, MM/DD/YYYY HH:MM is parsed and marked as having no seconds.
+    model: stg_storage__crm_events
+    given:
+      - input: source('storage', 'crm_events')
+        rows:
+          - {_source_row: 1, event_id: ev_1, message_id: m1, user_id: "5", event_type: Send, event_time: "2025-07-01T10:00:00Z"}
+          - {_source_row: 2, event_id: ev_2, message_id: m1, user_id: "", event_type: " OPEN", event_time: 07/01/2025 22:30}
+          - {_source_row: 3, event_id: ev_2, message_id: m1, user_id: "", event_type: " OPEN", event_time: 07/01/2025 22:30}
+          - {_source_row: 4, event_id: ev_3, message_id: m1, user_id: "5", event_type: unsub, event_time: "2025-07-02T03:00:00Z"}
+    expect:
+      rows:
+        - {event_id: ev_1, customer_id: 5, event_type: sent, event_date: 2025-07-01, has_seconds: true}
+        - {event_id: ev_2, customer_id: 5, event_type: opened, event_date: 2025-07-01, has_seconds: false}
+        - {event_id: ev_3, customer_id: 5, event_type: unsubscribed, event_date: 2025-07-01, has_seconds: true}

@@ -2,14 +2,14 @@
 
 | | |
 | --- | --- |
-| Version | 1.1 · 2026-12-21 |
+| Version | 1.4 · 2026-12-22 |
 | Owner | Daria Natakhina |
 | Phase | 2, data quality and modeling |
-| Scope | Store database (Postgres), 18 tables, full load of 2026-12-21. File exports and the marketing workbook are added once they are loaded |
+| Scope | Store database (Postgres), 18 tables, full load of 2026-12-21; support tickets, reviews, CRM events and the marketing workbook, load of 2026-12-22 |
 | Related documents | [Source audit](source-audit.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) |
 
 What is wrong in the data, how many rows it touches, which metrics it moves and what the models do
-about it. **Measured** values come from the load above. **Estimate** is the expected share from the
+about it. **Measured** values come from the loads above. **Estimate** is the expected share from the
 [source audit](source-audit.md#3-source-details), kept to show where expectation and data differ.
 
 ## 1. Summary
@@ -24,7 +24,11 @@ about it. **Measured** values come from the load above. **Estimate** is the expe
 | 6 | Valid orders with a failed payment | 110 orders (0.93%), $12,176 of GMV (0.9%) | Kept in revenue: Finance confirmed the money was collected (D-053) |
 | 7 | Quantity errors: lines of 25 units or more, none with 6–24, stock issued for exactly 20 | 291 lines (1.25%), $391,190, **29.8% of GMV** | Confirmed by Operations; excluded from money metrics, kept for retention (D-057) |
 | 8 | Refunds include sales tax and were subtracted from revenue without tax | 1,505 of 1,551 refunds (97.0%) | Fixed: tax removed (D-055); CM2 rose by $6,164 (2.0%) |
-| 9 | Expected defects that are not in the data | Missing unit cost, repeated return requests, missing fulfillment center: 0 rows each | No rule needed |
+| 9 | Most email opens are made by the mail client, not by people | 39,427 of 68,808 opens (57.3%) come within 45 seconds of the send | Excluded; the 10-second limit was too low (D-059) |
+| 10 | Google Sheets amounts were read with the wrong decimal separator | $10.3M of ad spend instead of about $125K | Fixed in the loader and verified after the reload: $125,387; a test stops the build if it returns (D-060) |
+| 11 | Tickets and reviews: duplicates, scores outside the scale, missing costs | 0.7–3% of rows per check | Cleaned in staging (D-061) |
+| 12 | Ad spend rows without a usable amount: missing, negative or outliers | 88 of 5,482 rows (1.6%) | Null with a reason in staging; the campaign average of neighboring days is filled in with the spend model (D-064) |
+| 13 | Expected defects that are not in the data | Missing unit cost, repeated return requests, missing fulfillment center, missing ticket time: 0 rows each | No rule needed |
 
 ## 2. Valid order lines removed as duplicates
 
@@ -70,7 +74,7 @@ Reproduce the figures with
 
 ## 4. Source defects
 
-Shares come from [`postgres_data_quality`](../dbt/analyses/postgres_data_quality.sql) (check name in
+Shares in 4.1–4.3 come from [`postgres_data_quality`](../dbt/analyses/postgres_data_quality.sql) (check name in
 the first column): affected rows of the rows where the check applies. GMV covers valid orders only.
 Checks overlap, so GMV must not be added up across rows. A dash means the source audit has no estimate.
 
@@ -173,6 +177,97 @@ Inventory is out of scope (D-002).
 | `cancel_reason_missing` | Cancelled without a reason | — | 5 of 499 (1.00%) | Cancel reason breakdown | Kept as null |
 | `cancelled_at_missing` | Cancelled without a date | — | 0 of 499 | Subscription churn | Not needed |
 
+### 4.4 Support tickets
+
+File exports are measured by [`storage_data_quality`](../dbt/analyses/storage_data_quality.sql), load of
+2026-12-22. Treatment follows D-061 in the `stg_storage__*` models, unless the row
+names the marts: links to orders (D-065), averages and timing are handled there.
+
+| Check | Issue | Estimate | Measured | Metrics affected | Treatment |
+| --- | --- | --- | --- | --- | --- |
+| `duplicate_same_id` | Repeated `ticket_id` | — | 57 of 2,870 (1.99%), $249 | Tickets per 100 orders, support cost | One row per ID |
+| `duplicate_new_id` | Same ticket under a new ID within 5 seconds | — | 22 of 2,813 (0.78%), $107 | same | Removed |
+| `order_not_found` | Order does not exist | — | 39 of 2,870 (1.36%), $194 | Tickets by order attributes | Ticket kept; order set to null in the marts (D-065) |
+| `ticket_before_order` | Ticket earlier than its order | — | 44 of 2,831 (1.55%) | Time from order to ticket | Excluded from timing |
+| `csat_missing` | Not rated | ~12% | 308 of 2,870 (10.73%) | CSAT | Kept as null |
+| `csat_out_of_range` | Score 0 or 6 | ~2% | 66 of 2,562 (2.58%) | CSAT | Null |
+| `handle_minutes_missing`, `agent_cost_missing` | Handling time and cost missing | — | 87 of 2,870 (3.03%), the same number in both checks | Support cost | Null; counted at the average cost |
+| `handle_minutes_outlier` | Handling time above 4× the usual for the category and channel | ~0.7% | 18 of 2,783 (0.65%), $752 | Support cost | Time and cost null; counted at the average cost |
+| `created_at_missing`, `created_at_month_first` | Time missing or in `MM/DD/YYYY` | ~3% missing | 0 of 2,870 | — | Not needed |
+| `category_variant_spelling` | Different spelling of a category | — | 0 of 2,870 | — | Not needed |
+| `user_not_found`, `user_differs_from_order` | Unknown customer, or not the customer of the order | — | 0 of 2,870; 0 of 2,831 | — | Not needed |
+
+Amounts are agent cost.
+
+### 4.5 Reviews
+
+| Check | Issue | Estimate | Measured | Metrics affected | Treatment |
+| --- | --- | --- | --- | --- | --- |
+| `duplicate_same_id`, `duplicate_new_id` | Repeated review with the same or a new ID | — | 16 of 1,177 (1.36%); 11 of 1,161 (0.95%) | Average rating | One row per review |
+| `rating_as_text` | `5 stars`, `3/5`, `five` | — | 17 of 1,165 (1.46%) | same | Converted to a number |
+| `rating_out_of_range` | Rating outside 1–5 | — | 15 of 1,148 (1.31%) | same | Null |
+| `rating_missing` | No rating | — | 12 of 1,177 (1.02%) | same | Kept as null |
+| `text_missing` | Rating without text | — | 100 of 1,177 (8.50%) | Text analysis | Kept as null |
+| `text_padded`, `text_all_caps`, `text_broken_encoding` | Text format | — | 42 (3.90%), 4 (0.37%) and 1 (0.09%) of 1,077 | Text analysis | Text stays in raw (D-065) |
+| `date_month_first` | Date in `MM/DD/YYYY` | — | 31 of 1,177 (2.63%) | Rating trend | Parsed; no time of day |
+| `review_before_delivery` | Review earlier than delivery | — | 3 of 1,105 (0.27%) | Time from delivery to review | Excluded from timing |
+| `order_not_found` | Order does not exist | — | 19 of 1,177 (1.61%) | Rating by order attributes | Review kept; order set to null in the marts (D-065) |
+| `user_id_missing` | No customer | — | 19 of 1,177 (1.61%) | Rating by customer segment | Taken from the order in the marts (D-065) |
+| `product_not_in_order`, `ticket_not_found` | Product or ticket does not match | — | 0 of 1,158; 0 of 325 | — | Not needed |
+
+### 4.6 CRM events
+
+| Check | Issue | Estimate | Measured | Metrics affected | Treatment |
+| --- | --- | --- | --- | --- | --- |
+| `open_within_45_seconds` | Automated open by the mail client | — | 39,427 of 68,808 (57.30%) | Human open rate, CTOR | Kept in staging, excluded in `fct_crm_events` (D-059) |
+| `duplicate_event_id` | Repeated event | ~1% | 2,077 of 213,134 (0.97%) | All CRM metrics | One row per ID |
+| `event_type_variant` | Different spelling of an event type | ~4% | 8,510 of 213,134 (3.99%); unknown types: 0 | All CRM metrics | Mapped to one value |
+| `time_month_first` | `MM/DD/YYYY HH:MM`, no seconds | ~5% | 10,697 of 213,134 (5.02%) | Delay between send and open | Parsed; open delay not reliable below one minute |
+| `user_id_missing` | Anonymous open or click | — | 784 of 213,134 (0.37%) | Metrics by customer | Customer taken from the send with the same `message_id` |
+| `click_without_open` | Email click without an open | — | 68 of 4,689 (1.45%) | CTOR | Not a defect: images are blocked, the click is real |
+| `user_not_found`, `related_order_not_found`, `attributed_order_not_found` | Link to a missing record | — | 0 | — | Not needed |
+| `event_without_send`, `event_before_send`, `activity_after_bounce`, `sent_after_unsubscribe` | Impossible order of events | — | 0 | — | Not needed |
+| `sent_before_signup`, `attributed_order_outside_48_hours` | Time outside the expected range | — | 0 of 131,681; 0 of 1,196 | — | Confirms UTC (D-062) |
+
+**Automated opens.** The delay between send and open has two separate groups
+([`crm_open_delay`](../dbt/analyses/crm_open_delay.sql), events with seconds, without duplicates):
+
+| Delay | Opens | Share |
+| --- | --- | --- |
+| Up to 41 seconds | 39,047 | 57.3% |
+| 41–60 seconds | 14 | 0.0% |
+| Over 1 minute | 29,095 | 42.7% |
+
+The earlier limit of 10 seconds caught only 11.7% of opens. Counting the rest as human would have more
+than doubled the open rate.
+
+### 4.7 Marketing workbook
+
+Ad spend comes from the `daily_spend` tab, measured by
+[`marketing_data_quality`](../dbt/analyses/marketing_data_quality.sql), load of 2026-12-22: 5,482 rows and
+$125,387 as recorded. Treatment follows D-064: `stg_sheets__daily_spend` cleans the rows, missing
+amounts and days are filled in with the spend model. The source audit has no
+estimates for these checks. Amounts are recorded spend.
+
+| Check | Issue | Measured | Metrics affected | Treatment |
+| --- | --- | --- | --- | --- |
+| `duplicate_row` | Repeated row | 41 of 5,482 (0.75%), $914 | Spend, CAC, CPL, ROAS | One row kept |
+| `spend_missing` | No amount | 56 of 5,482 (1.02%) | same | Campaign average of neighboring days, flagged |
+| `spend_negative` | Amount below zero | 13 of 5,482 (0.24%), −$37 | same | same |
+| `spend_outlier` | Amount above 4× the campaign's usual level | 19 of 5,426 (0.35%), $3,826 | same | same |
+| `gap_before_channel_day` | Days without spend rows in a channel | 7 of 1,493 (0.47%) | same | Filled only if `campaign_events` shows the campaign live |
+| `channel_id_missing`, `channel_id_unknown` | Channel empty or `99` | 105 of 5,482 (1.92%), $2,655; 17 of 5,377 (0.32%), $340 | CAC, CPL, ROAS by channel | Taken from the campaign |
+| `channel_not_restorable` | The same, but the campaign name is used by several channels, e.g. `retargeting` | 20 of 122 (16.39%), $374 | same | `unknown`, kept in total spend |
+| `spend_as_text`, `platform_revenue_as_text` | `$1,234.50` | 99 of 5,482 (1.81%), $2,421; 53 of 4,469 (1.19%) | Spend, Platform ROAS | Parsed; 0 amounts not parsed |
+| `platform_revenue_missing` | No platform revenue | 35 of 4,469 (0.78%) | Platform ROAS | Kept as null |
+| `date_month_first` | Date in `MM/DD/YYYY` | 115 of 5,482 (2.10%), $2,421; `campaign_events`: 1 of 84 | Daily spend | Parsed; 0 dates not parsed |
+| `channel_text_variant`, `event_variant` | Extra spaces or a different case | 2 of 6 channels; 6 of 84 events (7.14%) | Channel names, campaign status | Trimmed, one spelling |
+| `pause_without_reason` | Pause without a reason | 3 of 28 (10.71%) | None | Kept as null |
+| `clicks_above_impressions`, `campaign_without_signups` | More clicks than impressions; campaign without any signup | 0 of 4,469 each | — | Not needed |
+
+**Effect on CAC.** Duplicates and outliers raise recorded spend, missing and negative amounts lower it.
+88 rows (1.6%) have no usable amount. The net effect on total spend is measured when the spend model is built.
+
 ## 5. Open items
 
 Questions already answered by the business: [stakeholder questions](stakeholder-questions.md).
@@ -184,16 +279,20 @@ Questions already answered by the business: [stakeholder questions](stakeholder-
 | Checks marked "No rule yet" | `delivered_within_12_hours` and `delivery_25_days_or_more`: decide the rule before delivery metrics are locked |
 | Subscription conflicts | O-020 |
 | Missing costs may cluster by fulfillment center or period | Compare orders with and without CM2 before baselines are locked |
-| File exports and marketing workbook | Add sections after the first load |
+| Cleaned ad spend | Total before and after staging: [`staging_reconciliation`](../dbt/analyses/staging_reconciliation.sql); after filling in missing amounts: with the spend model |
 
 ## 6. Reproduce
 
-From `dbt/`, after the Postgres load and `dbt build`:
+From `dbt/`, after the load and `dbt build`:
 
 ```bash
 uv run dbt show --profiles-dir . --select postgres_data_quality --limit 100 --output json
 uv run dbt show --profiles-dir . --select order_items_dedup_impact --output json
 uv run dbt show --profiles-dir . --select bulk_orders_impact --output json
+uv run dbt show --profiles-dir . --select storage_data_quality --limit 100 --output json
+uv run dbt show --profiles-dir . --select crm_open_delay --limit 100 --output json
+uv run dbt show --profiles-dir . --select marketing_data_quality --limit 100 --output json
+uv run dbt show --profiles-dir . --select staging_reconciliation --limit 100 --output json
 ```
 
 Row counts, key duplicates, null shares and date ranges for every table: `make profile`.
@@ -202,6 +301,9 @@ Row counts, key duplicates, null shares and date ranges for every table: `make p
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-22 | 1.4 | Cleaning of file exports and the workbook applied in staging; links to orders resolved in the marts (D-065) |
+| 2026-12-22 | 1.3 | Marketing workbook: measured shares and spend rules (D-064) |
+| 2026-12-22 | 1.2 | Support tickets, reviews and CRM events; automated opens (D-059); Google Sheets amounts (D-060) |
 | 2026-12-21 | 1.1 | CM2 restated after the refund cap (D-058) |
 | 2026-12-21 | 1.0 | Answers from Operations and Finance: bulk orders excluded from money metrics (D-057), refunds capped (D-058), failed payments confirmed (D-053) |
 | 2026-12-21 | 0.9 | Questions the data cannot answer moved to working assumptions, with the effect if wrong |

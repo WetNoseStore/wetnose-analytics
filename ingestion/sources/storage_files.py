@@ -1,4 +1,4 @@
-"""Source: files in Supabase Storage (support tickets, reviews, CRM, marketing exports).
+"""Source: files in Supabase Storage (support tickets, reviews, CRM events).
 
 Files are overwritten in full at the source, so the load is replace as well.
 For local development and tests, files can be read from a folder (LOCAL_FILES_DIR).
@@ -21,16 +21,12 @@ from ingestion.normalize import keep_raw_as_text, read_csv_bytes, read_json_byte
 class FileSpec:
     table: str
     filename: str
-    bucket_kind: str = "support"  # support | marketing
 
 
 FILES: tuple[FileSpec, ...] = (
     FileSpec("support_tickets", "support_tickets.json"),
     FileSpec("reviews", "reviews.csv"),
     FileSpec("crm_events", "crm_events.csv"),
-    FileSpec("marketing_spend", "marketing_spend.csv", bucket_kind="marketing"),
-    FileSpec("marketing_channels", "marketing_channels.csv", bucket_kind="marketing"),
-    FileSpec("marketing_campaign_events", "marketing_campaign_events.csv", bucket_kind="marketing"),
 )
 
 Reader = Callable[[FileSpec], bytes]
@@ -45,13 +41,13 @@ def local_reader(folder: str) -> Reader:
     return read
 
 
-def supabase_reader(url: str, key: str, buckets: dict[str, str]) -> Reader:
+def supabase_reader(url: str, key: str, bucket: str) -> Reader:
     from supabase import create_client
 
     client = create_client(url, key)
 
     def read(spec: FileSpec) -> bytes:
-        return client.storage.from_(buckets[spec.bucket_kind]).download(spec.filename)
+        return client.storage.from_(bucket).download(spec.filename)
 
     return read
 

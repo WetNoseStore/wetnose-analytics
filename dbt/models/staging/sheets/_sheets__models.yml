@@ -1,0 +1,100 @@
+version: 2
+
+models:
+  - name: stg_sheets__channels
+    description: One row per marketing channel.
+    columns:
+      - name: channel_id
+        description: Channel ID.
+        data_tests: [unique, not_null]
+      - name: acquisition_channel
+        description: Channel key, equal to `stg_postgres__users.acquisition_channel`.
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [google, instagram, tiktok, organic, direct, offline_store]
+      - name: channel_name
+        description: Platform name as written in the workbook, case varies; label charts with `acquisition_channel`.
+      - name: channel_type
+        description: "`paid_search`, `paid_social`, `organic`, `owned` or `offline`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [paid_search, paid_social, organic, owned, offline]
+
+  - name: stg_sheets__daily_spend
+    description: >
+      One row per day, channel and campaign, duplicates removed. Unusable amounts are null, not zero (D-064):
+      `sum(spend_usd)` understates spend until they are filled in `intermediate`.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [spend_date, channel_id, campaign]
+          config:
+            where: channel_id is not null
+      - dbt_utils.recency:
+          arguments: {datepart: day, field: spend_date, interval: 3}
+          config: {severity: warn}
+    columns:
+      - name: spend_date
+        description: Spend date.
+        data_tests: [not_null]
+      - name: channel_id
+        description: >
+          Channel; a missing or unknown ID is taken from the campaign when it runs in one channel. Null means an
+          unknown channel: counted in total spend only.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_sheets__channels'), field: channel_id}
+      - name: campaign
+        description: Campaign, same spelling as `stg_postgres__users.utm_campaign`.
+        data_tests: [not_null]
+      - name: is_fixed_cost
+        description: Fixed monthly cost spread by day (email platform, SEO retainer), not media spend. Excluded from paid CAC.
+      - name: impressions
+        description: Impressions; null for fixed costs.
+      - name: clicks
+        description: Clicks; null for fixed costs.
+      - name: spend_usd
+        description: Spend, USD; null when `spend_issue` is set.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: spend_issue
+        description: >
+          Why the recorded amount is not used: `missing`, `negative` or `outlier` (above 4 times the campaign's
+          average over about two weeks). Null for a valid amount.
+      - name: platform_reported_signups
+        description: Signups claimed by the platform (overstated).
+      - name: platform_reported_revenue_usd
+        description: Revenue claimed by the platform, USD (overstated). Used only for Platform ROAS (D-019).
+
+  - name: stg_sheets__campaign_events
+    description: One row per campaign launch, pause, resume or retirement.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [event_date, channel_id, campaign, campaign_event]
+    columns:
+      - name: event_date
+        description: Event date.
+        data_tests: [not_null]
+      - name: channel_id
+        description: Channel.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_sheets__channels'), field: channel_id}
+      - name: campaign
+        description: Campaign, same spelling as in `stg_sheets__daily_spend`.
+        data_tests: [not_null]
+      - name: campaign_event
+        description: "`launched`, `paused`, `resumed` or `retired`."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [launched, paused, resumed, retired]
+      - name: event_reason
+        description: Reason for a pause or replacement; missing on some pauses.

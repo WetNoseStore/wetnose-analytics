@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.7 · 2026-12-21 |
+| Version | 1.10 · 2026-12-22 |
 | Owner | Daria Natakhina |
 | Related documents | [Charter](charter.md) · [Source audit](source-audit.md) · [ADRs](decisions/) |
 
@@ -180,7 +180,7 @@ Gross merchandise value     = Σ (order_items.unit_price × quantity)
 
 | Metric | Definition | Formula | Model |
 | --- | --- | --- | --- |
-| Spend | Cleaned spend from exports (deduplicated, negatives and ×10 outliers removed, missing days restored) | Σ spend | `fct_marketing_spend` |
+| Spend | Cleaned spend from the marketing workbook: no duplicates; missing, negative and outlier amounts replaced with the campaign average of neighboring days (D-064) | Σ spend | `fct_marketing_spend` |
 | CPL | Cost per signup | channel spend / channel signups | `mart_channel_unit_economics` |
 | Paid CAC | Cost of a new customer in a paid channel | monthly channel spend / new customers from the channel that month | same |
 | Blended CAC | Average cost of a new customer across all channels | total spend (including fixed costs: CRM platform, SEO) / all new customers | same |
@@ -222,7 +222,7 @@ direct, and offline_store have no CAC and are compared on LTV only.
 | Metric | Definition | Formula | Model |
 | --- | --- | --- | --- |
 | Delivered | Messages sent, excluding `bounced` | sent − bounced | `fct_crm_events` |
-| Human open rate | Unique opens by people. Opens within 10 seconds of sending are treated as automated (Apple Mail Privacy Protection) and excluded | unique human opens / delivered | `fct_crm_events` |
+| Human open rate | Unique opens by people. Opens within 45 seconds of sending are treated as automated (Apple Mail Privacy Protection) and excluded (D-059) | unique human opens / delivered | `fct_crm_events` |
 | CTR | Unique clicks / delivered | | `fct_crm_events` |
 | CTOR | Unique clicks / unique human opens | | `fct_crm_events` |
 | Unsubscribe rate | Unsubscribes / delivered | | `fct_crm_events` |
@@ -238,7 +238,7 @@ Decisions are based on incremental lift only.
 | --- | --- | --- | --- |
 | Tickets per 100 orders | Support load | tickets / valid orders × 100 | `fct_support_tickets` |
 | CSAT | Average score across rated tickets | avg(csat_score) | `fct_support_tickets` |
-| Support cost per order | | Σ agent_cost_usd / valid orders | `fct_support_tickets` |
+| Support cost per order | Tickets without a valid cost count at the average cost (D-061) | avg(agent_cost_usd) × tickets / valid orders | `fct_support_tickets` |
 | Average review rating | | avg(rating), also by product | `fct_reviews` |
 
 ## 10. Edge cases
@@ -250,9 +250,8 @@ Decisions are based on incremental lift only.
 | Negative discount, or discount not subtracted from total | Discount is recalculated from GMV and the promo code; `total_amount` is not used as a revenue source |
 | Missing tax | Tax is restored using the shipping state's rate; no effect on revenue |
 | Inconsistent channel spelling (`Google`, ` google `, `google_ads`) | Mapped to the channel reference in staging; unrecognized values → `unknown` |
-| `channel_id = 99` and missing days in spend | Unknown channel excluded and logged in the data quality report; missing days restored where Google Sheets has the data |
-| Spend present in both CSV and Google Sheets | The source of truth is chosen in Phase 2 based on completeness and recorded in an ADR |
-| Duplicate CRM events | Deduplicated on `event_id`, then on (user_id, message_id, event_type, event_time) |
+| `channel_id = 99` and missing days in spend | Channel taken from the campaign when it belongs to one channel, otherwise `unknown`: not in channel metrics, kept in total spend and Blended CAC. Missing days are filled only when `campaign_events` shows the campaign live (D-064) |
+| Duplicate CRM events | Deduplicated on `event_id`; metrics count unique messages, so a repeated open or click does not change them (D-061) |
 | Order with a line of 25 units or more | Quantity error (`is_bulk_order`): units and amounts are null and left out of every money metric; the order counts as a purchase for customers, cohorts and retention (D-057). LTV of these customers misses that order; `dim_customers.has_bulk_order` marks them for sensitivity checks |
 | Refund above the amount paid | Capped at the discounted price of the returned units (D-058) |
 | Valid order with a failed payment | Counts in revenue, flagged as `has_failed_payment` (D-053) |
@@ -272,3 +271,6 @@ Decisions are based on incremental lift only.
 | 2026-12-21 | 1.5 | Orders with a failed payment stay in revenue and are flagged (D-053) |
 | 2026-12-21 | 1.6 | Refunds without sales tax (D-055); bulk orders reported separately (D-056) |
 | 2026-12-21 | 1.7 | Bulk orders excluded from money metrics (D-057); refunds capped at the price paid (D-058) |
+| 2026-12-22 | 1.8 | Automated opens: 45 seconds instead of 10 (D-059); support cost per order with missing costs (D-061) |
+| 2026-12-22 | 1.9 | Spend cleaning rules (D-064) |
+| 2026-12-22 | 1.10 | CRM events deduplicated on `event_id` only (D-061) |

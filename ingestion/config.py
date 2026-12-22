@@ -34,7 +34,6 @@ class Settings:
     supabase_url: str
     supabase_key: str
     supabase_bucket: str
-    marketing_bucket: str
     local_files_dir: str  # if set, files are read from this folder instead of Supabase Storage
     google_sheet_id: str
     google_service_account_json: str
@@ -42,15 +41,13 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         load_dotenv()
-        bucket = _env("SUPABASE_BUCKET") or "wn_support"
         return cls(
             destination=_env("DESTINATION", "duckdb").lower(),
             duckdb_path=Path(_env("DUCKDB_PATH") or DEFAULT_DUCKDB_PATH),
             db_uri=normalize_pg_uri(_env("ANALYTICS_DB_URI") or _env("DB_URI")),
             supabase_url=_env("SUPABASE_URL"),
             supabase_key=_env("SUPABASE_SERVICE_ROLE_KEY"),
-            supabase_bucket=bucket,
-            marketing_bucket=_env("MARKETING_BUCKET") or bucket,
+            supabase_bucket=_env("SUPABASE_BUCKET") or "wn_support",
             local_files_dir=_env("LOCAL_FILES_DIR"),
             google_sheet_id=_env("GOOGLE_SHEET_ID"),
             google_service_account_json=_env("GOOGLE_SERVICE_ACCOUNT_JSON"),

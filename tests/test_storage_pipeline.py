@@ -33,8 +33,9 @@ def test_storage_files_land_in_raw_as_text(tmp_path):
     def scalar(sql):
         return con.execute(sql).fetchall()[0][0]
 
-    assert scalar("select count(*) from raw_storage.crm_events where event_id = '2'") == 2
-    assert scalar("select spend_usd from raw_storage.marketing_spend where _source_row = 1") == "$1,234.50"
+    assert scalar("select count(*) from raw_storage.crm_events where event_id = 'ev_2'") == 2
+    event_time = scalar("select event_time from raw_storage.crm_events where _source_row = 2")
+    assert event_time == "07/01/2025 10:00"
 
     # mixed-format dates stay as text in a single column
     types = dict(

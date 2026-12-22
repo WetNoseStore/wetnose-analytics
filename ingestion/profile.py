@@ -31,8 +31,8 @@ EVENT_TIME = {
     "support_tickets": "created_at",
     "reviews": "review_date",
     "crm_events": "event_time",
-    "marketing_spend": "date",
     "daily_spend": "date",
+    "campaign_events": "date",
 }
 
 

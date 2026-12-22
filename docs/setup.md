@@ -43,7 +43,7 @@ Connection string via the Session pooler with this user -> secret `ANALYTICS_DB_
 
 ## GitHub
 Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GCP_SERVICE_ACCOUNT_JSON`.
-Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `MARKETING_BUCKET` (if separate), `GOOGLE_SHEET_ID`.
+Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `GOOGLE_SHEET_ID`.
 The Google Sheets service account needs Viewer access to the spreadsheet.
 
 ## dbt documentation (GitHub Pages)

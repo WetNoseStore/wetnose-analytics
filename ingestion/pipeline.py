@@ -41,8 +41,9 @@ def build_source(name: str, settings: Settings, full_refresh: bool):
         if settings.local_files_dir:
             reader = sf.local_reader(settings.local_files_dir)
         elif settings.supabase_url and settings.supabase_key:
-            buckets = {"support": settings.supabase_bucket, "marketing": settings.marketing_bucket}
-            reader = sf.supabase_reader(settings.supabase_url, settings.supabase_key, buckets)
+            reader = sf.supabase_reader(
+                settings.supabase_url, settings.supabase_key, settings.supabase_bucket
+            )
         else:
             raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, or LOCAL_FILES_DIR, are required")
         return sf.storage_source(reader)

@@ -7,7 +7,7 @@ and profit is declining. The project builds analytics from scratch, from raw dat
 to recommendations for leadership with the impact estimated in dollars.
 
 > Status: Phase 0 complete (charter, metrics dictionary, decision log, source audit). All three sources
-> load into raw; staging, order economics and core marts are in place. Key findings will appear here as the analysis progresses.
+> load into raw; staging for all of them, order economics and core marts are in place. Key findings will appear here as the analysis progresses.
 
 ## Project questions
 1. Where and for whom does retention fail in months 4–6?
@@ -24,7 +24,7 @@ Details: [charter](docs/charter.md) · [metrics dictionary](docs/metrics.md) · 
 flowchart LR
     subgraph Sources["Sources"]
         PG[(Supabase Postgres<br/>orders, customers, inventory)]
-        ST[Supabase Storage<br/>tickets, reviews, CRM, marketing]
+        ST[Supabase Storage<br/>tickets, reviews, CRM events]
         GS[Google Sheets<br/>ad spend]
     end
     subgraph ELT["Extract & Load · dlt · GitHub Actions"]

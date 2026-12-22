@@ -1,7 +1,8 @@
 """Source: Google Sheets with marketing data (sheets channels, daily_spend, campaign_events).
 
-Values are read as displayed (strings), without gspread type coercion:
-text amounts and mixed date formats are part of the data and are parsed in staging.
+Cell values are read, not their display text: a sheet with a comma-decimal locale shows 18.71 as "18,71",
+which cannot be told apart from a thousands separator (D-060). Cells typed as text ("$1,234.50",
+"07/02/2025") arrive unchanged and are parsed in staging.
 """
 
 from __future__ import annotations
@@ -34,7 +35,9 @@ def sheets_source(sheet_id: str, service_account_json: str, tabs: tuple[str, ...
     for tab in tabs:
 
         def rows(tab: str = tab) -> Iterator[dict[str, Any]]:
-            values = book.worksheet(tab).get_all_values()
+            values = book.worksheet(tab).get_all_values(
+                value_render_option="UNFORMATTED_VALUE", date_time_render_option="FORMATTED_STRING"
+            )
             parsed = check_rows(rows_from_table(values), tab, required[tab])
             yield from with_lineage(parsed, source_file=f"sheet:{tab}")
 
