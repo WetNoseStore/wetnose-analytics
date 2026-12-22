@@ -25,6 +25,11 @@ models:
         description: Order date, America/New_York.
       - name: order_month
         description: First day of the order month.
+      - name: has_invalid_date
+        description: >
+          Order date is missing, before the store launch (`var('store_launch_date')`) or in the future.
+          Such orders stay in totals; exclude them from cohorts, activity and time series (D-051).
+        data_tests: [not_null]
       - name: order_status
         description: '{{ doc("col_order_status") }}'
         data_tests:
@@ -95,9 +100,9 @@ models:
       - name: is_items_mismatch
         description: Line total differs from the order header.
       - name: order_number
-        description: Sequence of the customer's valid orders by time, starting at 1; null for cancelled orders.
+        description: Sequence of the customer's valid orders by time, starting at 1; null for cancelled orders and orders with an invalid date.
       - name: is_first_order
-        description: The customer's first valid order.
+        description: The customer's first valid order with a valid date.
 
   - name: dim_customers
     description: >
@@ -126,16 +131,18 @@ models:
         description: Normalized acquisition campaign.
       - name: is_customer
         description: Has at least one valid order.
+      - name: has_invalid_order_date
+        description: At least one valid order has an invalid date, so the first order and cohort may be wrong; use to test sensitivity.
       - name: first_order_date
-        description: Date of the first valid order.
+        description: Date of the first valid order with a valid date; null when there is none.
       - name: cohort_month
         description: First day of the first-order month.
       - name: second_order_date
         description: Date of the second valid order.
       - name: last_order_date
-        description: Date of the latest valid order.
+        description: Date of the latest valid order with a valid date.
       - name: valid_order_count
-        description: Valid orders.
+        description: Valid orders, including those with an invalid date.
       - name: first_order_promo_code
         description: Promo code on the first order.
       - name: is_first_order_subscription

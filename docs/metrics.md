@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.3 · 2026-12-21 |
+| Version | 1.4 · 2026-12-21 |
 | Owner | Daria Natakhina |
 | Related documents | [Charter](charter.md) · [Source audit](source-audit.md) · [ADRs](decisions/) |
 
@@ -105,6 +105,7 @@ predicted CM3 impact. Metrics that are not in the tree do not go into reports.
 | Sales tax | Not revenue: collected on behalf of the state and excluded from all monetary metrics |
 | Incomplete periods | The current month and cohorts that have not yet lived through a metric's full window are flagged and excluded from summary averages |
 | Invalid signup dates | Signups dated in the future or before the store launch are flagged in `stg_postgres__users` (`is_future_signup`, `is_pre_launch_signup`) and excluded from signup counts |
+| Invalid order dates | Orders dated before the store launch or in the future (`fct_orders.has_invalid_date`) stay in revenue and margin totals and are excluded from first and repeat orders, cohorts, activity, churn and time series (D-051) |
 | Money | Rounded for display only; calculations keep full precision |
 
 ## 2. Core entities
@@ -114,8 +115,8 @@ predicted CM3 impact. Metrics that are not in the tree do not go into reports.
 | Signup | A row in `users` after cleaning; date = `users.created_at` | `dim_customers` |
 | Valid order | An order with status `processing`, `shipped`, `completed`, or `returned`. `cancelled` orders do not count as customer orders, but their costs are included in the economics | `fct_orders` |
 | Customer | A signup with at least one valid order | `dim_customers` |
-| First order | A customer's earliest valid order | `fct_orders.is_first_order` |
-| Repeat order | Any valid order after the first, including subscription orders | `fct_orders.order_number > 1` |
+| First order | A customer's earliest valid order with a valid date | `fct_orders.is_first_order` |
+| Repeat order | Any valid order with a valid date after the first, including subscription orders | `fct_orders.order_number > 1` |
 | Subscription order | An order with a non-null `subscription_id` | `fct_orders.is_subscription_order` |
 | Cohort | Customers who placed their first order in the same calendar month | `dim_customers.cohort_month` |
 | Acquisition channel | `users.acquisition_channel` mapped to the channel reference (google, instagram, tiktok, organic, direct, offline_store, unknown) | `dim_channel` |
@@ -264,3 +265,4 @@ Decisions are based on incremental lift only.
 | 2026-12-19 | 1.1 | USD only, no currency conversion; invalid signup dates flagged instead of a generic test-record rule |
 | 2026-12-19 | 1.2 | After the source audit: in-transit cancellation rule, cancellation rate by creation month, promo discount recalculation by code type |
 | 2026-12-21 | 1.3 | Repeated lines of one product count unless they exceed the order header (D-041); CM1 null when unit cost is missing (D-043); non-USD order stops the build (D-042) |
+| 2026-12-21 | 1.4 | Orders with an invalid date excluded from cohorts, activity and time series (D-051) |

@@ -110,18 +110,14 @@ models:
         description: Unit cost at the time of sale, USD.
 
   - name: stg_postgres__order_statuses
-    description: Order status reference. One row per status.
+    description: Order status reference. One row per status; can hold codes that no order uses.
     columns:
       - name: status_id
         description: Status key.
         data_tests: [unique, not_null]
       - name: order_status
         description: '{{ doc("col_order_status") }}'
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values: [processing, shipped, completed, cancelled, returned]
+        data_tests: [not_null]
 
   - name: stg_postgres__currencies
     description: Currency reference, one row per currency; used to check that every order is in USD.

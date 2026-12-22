@@ -56,7 +56,10 @@ returns_by_order as (
         ) as return_logistics_usd,
         count(
             case
-                when returns.return_status != 'rejected' and returns.return_shipping_cost_usd is null then 1
+                when
+                    returns.return_status != 'rejected'
+                    and (returns.return_shipping_cost_usd is null or returns.return_handling_cost_usd is null)
+                    then 1
             end
         ) as returns_missing_cost
     from returns

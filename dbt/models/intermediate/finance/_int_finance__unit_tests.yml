@@ -3,8 +3,9 @@ version: 2
 unit_tests:
   - name: test_int_orders__economics_waterfall
     description: >
-      Margin waterfall on three orders: order with a restocked return; order with an invalid (negative)
-      discount recalculated from a percent promo code; cancelled order with a missing payment fee.
+      Margin waterfall on four orders: order with a restocked return; order with an invalid (negative)
+      discount recalculated from a percent promo code; cancelled order with a missing payment fee;
+      order with a return whose handling cost is missing, so CM2 is null.
     model: int_orders__economics
     given:
       - input: ref('stg_postgres__orders')
@@ -12,6 +13,7 @@ unit_tests:
           - {order_id: 1, customer_id: 100, status_id: 1, currency_id: 1, promo_code_id: null, items_amount: 100, discount_amount: 10, shipping_amount: 5, shipping_cost_usd: 8, fulfillment_cost_usd: 3, payment_fee_usd: 3}
           - {order_id: 2, customer_id: 101, status_id: 1, currency_id: 1, promo_code_id: 1, items_amount: 200, discount_amount: -5, shipping_amount: 0, shipping_cost_usd: 10, fulfillment_cost_usd: 4, payment_fee_usd: 6}
           - {order_id: 3, customer_id: 102, status_id: 2, currency_id: 1, promo_code_id: null, items_amount: 30, discount_amount: null, shipping_amount: 7.99, shipping_cost_usd: 9, fulfillment_cost_usd: 3, payment_fee_usd: null}
+          - {order_id: 4, customer_id: 103, status_id: 1, currency_id: 1, promo_code_id: null, items_amount: 40, discount_amount: 0, shipping_amount: 0, shipping_cost_usd: 5, fulfillment_cost_usd: 2, payment_fee_usd: 1}
       - input: ref('stg_postgres__order_statuses')
         rows:
           - {status_id: 1, order_status: completed}
@@ -27,14 +29,17 @@ unit_tests:
           - {order_item_id: 11, order_id: 1, quantity: 2, unit_price: 50, unit_cost_usd: 20}
           - {order_item_id: 21, order_id: 2, quantity: 4, unit_price: 50, unit_cost_usd: 25}
           - {order_item_id: 31, order_id: 3, quantity: 1, unit_price: 30, unit_cost_usd: 12}
+          - {order_item_id: 41, order_id: 4, quantity: 1, unit_price: 40, unit_cost_usd: 15}
       - input: ref('stg_postgres__returns')
         rows:
           - {return_id: 1, order_id: 1, order_item_id: 11, returned_quantity: 1, refund_amount: 50, return_status: refunded, disposition: restocked, return_shipping_cost_usd: 6, return_handling_cost_usd: 2}
+          - {return_id: 2, order_id: 4, order_item_id: 41, returned_quantity: 1, refund_amount: 40, return_status: refunded, disposition: written_off, return_shipping_cost_usd: 6, return_handling_cost_usd: null}
     expect:
       rows:
         - {order_id: 1, is_valid_order: true, gmv_usd: 100, discount_usd: 10, net_revenue_usd: 95, refunds_usd: 50, cogs_usd: 20, cm1_usd: 25, return_logistics_usd: 8, cm2_usd: 3, has_missing_costs: false, is_discount_recalculated: false}
         - {order_id: 2, is_valid_order: true, gmv_usd: 200, discount_usd: 20, net_revenue_usd: 180, refunds_usd: 0, cogs_usd: 100, cm1_usd: 80, return_logistics_usd: 0, cm2_usd: 60, has_missing_costs: false, is_discount_recalculated: true}
         - {order_id: 3, is_valid_order: false, gmv_usd: 0, discount_usd: 0, net_revenue_usd: 0, refunds_usd: 0, cogs_usd: 0, cm1_usd: 0, return_logistics_usd: 0, cm2_usd: null, has_missing_costs: true, is_discount_recalculated: false}
+        - {order_id: 4, is_valid_order: true, gmv_usd: 40, discount_usd: 0, net_revenue_usd: 40, refunds_usd: 40, cogs_usd: 15, cm1_usd: -15, return_logistics_usd: 6, cm2_usd: null, has_missing_costs: true, is_discount_recalculated: false}
 
   - name: test_order_items_repeated_lines_vs_duplicates
     description: >

@@ -28,6 +28,10 @@ joined as (
         orders.ordered_at,
         orders.order_date,
         {{ month_start('orders.order_date') }} as order_month,
+        -- missing, before the store launch or in the future (D-051)
+        orders.ordered_at is null
+        or orders.order_date < cast('{{ var("store_launch_date") }}' as date)
+        or orders.ordered_at > current_timestamp as has_invalid_date,
         economics.order_status,
         economics.is_valid_order,
         orders.subscription_id,
@@ -73,10 +77,10 @@ numbered as (
     select
         *,
         case
-            when is_valid_order
+            when is_valid_order and not has_invalid_date
                 then
                     row_number() over (
-                        partition by customer_id, is_valid_order
+                        partition by customer_id, is_valid_order, has_invalid_date
                         order by ordered_at, order_id
                     )
         end as order_number

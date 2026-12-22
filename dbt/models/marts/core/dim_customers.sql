@@ -18,11 +18,13 @@ order_stats as (
     select
         customer_id,
         count(*) as valid_order_count,
-        min(order_date) as first_order_date,
-        max(order_date) as last_order_date,
+        -- orders with an invalid date keep their revenue but do not set customer dates (D-051)
+        min(case when not has_invalid_date then order_date end) as first_order_date,
+        max(case when not has_invalid_date then order_date end) as last_order_date,
         min(case when order_number = 2 then order_date end) as second_order_date,
         sum(net_revenue_usd - refunds_usd) as lifetime_net_revenue_usd,
-        sum(cm2_usd) as lifetime_cm2_usd
+        sum(cm2_usd) as lifetime_cm2_usd,
+        max(case when has_invalid_date then 1 else 0 end) = 1 as has_invalid_order_date
     from orders
     group by customer_id
 ),
@@ -64,6 +66,7 @@ joined as (
         users.utm_campaign,
 
         order_stats.customer_id is not null as is_customer,
+        coalesce(order_stats.has_invalid_order_date, false) as has_invalid_order_date,
         order_stats.first_order_date,
         {{ month_start('order_stats.first_order_date') }} as cohort_month,
         order_stats.second_order_date,
@@ -91,7 +94,7 @@ select
     {{ days_between('first_order_date', 'second_order_date') }} as days_to_second_order,
     coalesce({{ days_between('signup_date', 'first_order_date') }} <= 30, false) as is_activated_30d,
     is_customer and (
-        days_since_last_order <= {{ var('active_window_days') }} or has_active_subscription
+        coalesce(days_since_last_order <= {{ var('active_window_days') }}, false) or has_active_subscription
     ) as is_active,
     case
         when

@@ -47,6 +47,11 @@ models:
         description: '{{ doc("col_customer_id") }}'
       - name: order_status
         description: '{{ doc("col_order_status") }}'
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [processing, shipped, completed, cancelled, returned]
       - name: is_valid_order
         description: '{{ doc("col_is_valid_order") }}'
       - name: currency_code
@@ -97,7 +102,7 @@ models:
       - name: cm2_usd
         description: '{{ doc("col_cm2") }} Null when any cost field is missing.'
       - name: has_missing_costs
-        description: A cost field (shipping, fulfillment, payment fee, line cost, return label) is null; excluded from margin metrics.
+        description: A cost field (shipping, fulfillment, payment fee, line cost, return label, return handling) is null; excluded from margin metrics.
       - name: is_discount_recalculated
         description: Raw discount was null, negative or above items_amount and was recalculated from the promo code.
       - name: is_items_mismatch

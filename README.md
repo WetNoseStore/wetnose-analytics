@@ -16,7 +16,7 @@ to recommendations for leadership with the impact estimated in dollars.
 4. Which orders and customers lose money after all variable costs?
 5. Which three actions have the largest impact on margin, and how do we validate them?
 
-Details: [charter](docs/charter.md) · [metrics dictionary](docs/metrics.md) · [decision log](docs/decision-log.md) · [source audit](docs/source-audit.md) · [ADRs](docs/decisions/)
+Details: [charter](docs/charter.md) · [metrics dictionary](docs/metrics.md) · [decision log](docs/decision-log.md) · [source audit](docs/source-audit.md) · [data quality report](docs/data-quality-report.md) · [ADRs](docs/decisions/)
 
 ## Architecture
 
@@ -57,7 +57,7 @@ db/          store database access: read-only role, Row Level Security
 dbt/         models (staging, intermediate, marts), tests, macros, seeds, snapshots
 analysis/    notebooks, one per question
 app/         dashboard web app (Phase 6)
-docs/        charter, metrics, decision log, source audit, ADRs, setup
+docs/        charter, metrics, decision log, source audit, data quality report, ADRs, setup
 tests/       loader tests and fixtures
 ```
 

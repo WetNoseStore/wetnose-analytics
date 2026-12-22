@@ -5,15 +5,15 @@
 | Version | 1.0 · 2026-12-19 |
 | Owner | Daria Natakhina |
 | Phase | 1, framing and data ingestion |
-| Related documents | [Charter](charter.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) · [ADRs](decisions/) |
+| Related documents | [Charter](charter.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) · [Data quality report](data-quality-report.md) · [ADRs](decisions/) |
 
 What each source contains, who owns it, how it is accessed and refreshed, what it can and cannot
 support in the [metrics dictionary](metrics.md), and what has to be fixed or decided before
 baselines are locked in Phase 2. The column-level contract for every raw table is the dbt source
 YAML in [`dbt/models/staging/`](../dbt/models/staging/); this document does not repeat it.
 
-**Measurement status.** Volumes are owner estimates as of 2026-12-15. `make profile` produces
-measured row counts, duplicate keys, null shares and date ranges from the raw layer after the first
+**Measurement status.** Postgres volumes and defect shares come from the full load of 2026-12-21; file and
+Sheets volumes are owner estimates as of 2026-12-15. `make profile` produces measured row counts, duplicate keys, null shares and date ranges from the raw layer after the first
 full load; measured values replace the estimates here (action A-1).
 
 ## 1. Summary
@@ -47,8 +47,8 @@ All upstream refreshes finish by about 14:10 UTC. ELT runs at 14:45 UTC, full ra
 ## 3. Source details
 
 Legend. **Load:** `R` full replace; `M60` merge by primary key with a 60-day lookback on the cursor
-column; `M8` the same with 8 days. **Volume:** `~` owner estimate (2026-12-15), `P` measured by
-`make profile` on first load. **PII:** direct (identifies a person), quasi (identifies in
+column; `M8` the same with 8 days. **Volume:** `~` owner estimate (2026-12-15), no mark = measured on 2026-12-21, `P` to be
+measured by `make profile`. **PII:** direct (identifies a person), quasi (identifies in
 combination), none.
 
 ### 3.1 Store database (Postgres)
@@ -58,24 +58,24 @@ Foreign keys are enforced except `inventory_movements.order_id`, `order_item_id`
 
 | Table | Grain | Keys | Load | Volume | Fields used by metrics | Known quality issues | PII |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `users` | Signup | PK `user_id`; unique `email` | R | ~6,000 | `created_at`, `acquisition_channel`, `utm_campaign` | ~1% signup dates in the future or before launch; `acquisition_channel` free text with variant spellings, ~6% null; `utm_campaign` ~15% missing, ~5% misformatted; `phone` ~10% null | Direct: `email`, `first_name`, `last_name`, `phone`; secret: `password_hash` |
-| `addresses` | Address version per user | PK `address_id`; FK `user_id` | R | P | `province_state` (region fallback) | City misspelled or wrong case (~6%); several rows per user, current = latest default | Direct: `street`; quasi: `city`, `postal_code` |
-| `orders` | Order | PK `order_id`; FK `user_id`, `status_id`, `currency_id`, `promo_code_id`, `subscription_id`, `warehouse_id` | M60 on `created_at` | ~12,500, +17–24/day | `created_at`, `status_id`, `promo_code_id`, `subscription_id`, `warehouse_id`, `items_amount`, `discount_amount`, `shipping_amount`, `estimated_delivery_date`, `delivered_at`, `shipping_province_state`, `shipping_cost`, `fulfillment_cost`, `payment_fee` | Status overwritten, no status timestamps; `discount_amount` null (~3%), negative or above items; `total_amount` mismatches (~2%, not used); status vs dates/amounts conflicts (~2.5%); delivery-time outliers of 25–45 days (~2%); cost fields null (2–3%); `tax_amount`, `shipping_province_state` occasionally null; `warehouse_id` null before fulfillment centers opened | Direct: `shipping_street`; quasi: `shipping_city`, `shipping_postal_code` |
-| `order_items` | Order line | PK `order_item_id`; FK `order_id`, `product_id` | R | P | `quantity`, `unit_price`, `unit_cost` | Duplicate lines with a new ID, not in order totals; the same product can also be on several valid lines (D-041); `unit_cost` null (2–3%) | None |
-| `payments` | Payment, one per order | PK `payment_id`; FK `order_id` | M60 on `created_at` | ≈ orders | `payment_method` (dimension only) | Status can contradict order status; not used for revenue or fees | None |
-| `returns` | Return request per order line | PK `return_id`; FK `order_id`, `order_item_id` | M60 on `requested_at` | P | `refund_amount`, `status`, `requested_at`, `return_shipping_cost`, `return_handling_cost`, `disposition`, `reason` | Several requests per line; refund ≈ 16% below net line value (O-006, O-008); return cost fields null (2–3%); a return requested more than 60 days after its order is picked up only by the weekly reload | None |
-| `subscriptions` | Subscription (current state) | PK `subscription_id`; FK `user_id`, `product_id` | R | ~900 | `status`, `started_at`, `cancelled_at`, `cancel_reason`, `frequency_days` | State overwritten; rare duplicate rows; `cancel_reason` variant spellings or empty | None |
-| `subscription_events` | Subscription event | PK `event_id`; FK `subscription_id` | M8 on `event_at` | P | `event_type`, `event_at`, `old_value`, `new_value` | Rows can arrive up to 7 days late (upstream catch-up) | None |
+| `users` | Signup | PK `user_id`; unique `email` | R | 6,081 | `created_at`, `acquisition_channel`, `utm_campaign` | Signup dates in the future (0.4%) or before launch (0.5%); `acquisition_channel` 5.6% null, 11.6% of the rest in a variant spelling; `utm_campaign` missing for 14.9% of paid signups, 5.7% of values in another format; `phone` 10.0% null | Direct: `email`, `first_name`, `last_name`, `phone`; secret: `password_hash` |
+| `addresses` | Address version per user | PK `address_id`; FK `user_id` | R | 7,120 | `province_state` (region fallback) | City misspelled or wrong case (~6%); several rows per user, current = latest default | Direct: `street`; quasi: `city`, `postal_code` |
+| `orders` | Order | PK `order_id`; FK `user_id`, `status_id`, `currency_id`, `promo_code_id`, `subscription_id`, `warehouse_id` | M60 on `created_at` | 12,806, +17–24/day | `created_at`, `status_id`, `promo_code_id`, `subscription_id`, `warehouse_id`, `items_amount`, `discount_amount`, `shipping_amount`, `estimated_delivery_date`, `delivered_at`, `shipping_province_state`, `shipping_cost`, `fulfillment_cost`, `payment_fee` | Status overwritten, no status timestamps; `discount_amount` negative (0.7%) or above items (1.7%), null only without a promo code (2.4%); `total_amount` mismatches (0.4%, not used); completed or returned without a delivery date (0.3%); delivery of 25 days or longer (2.2%); null `shipping_cost` 2.0%, `payment_fee` 1.5%, `fulfillment_cost` 1.1%, `tax_amount` 2.1%, `shipping_province_state` 3.9%; order dates in the future (0.2%, D-051) or before launch (1.2%) | Direct: `shipping_street`; quasi: `shipping_city`, `shipping_postal_code` |
+| `order_items` | Order line | PK `order_item_id`; FK `order_id`, `product_id` | R | 23,692 | `quantity`, `unit_price`, `unit_cost` | Duplicate lines with a new ID, not in order totals; the same product can also be on several valid lines (D-041): 1.5% and 6.5% of lines; `unit_cost` has no nulls | None |
+| `payments` | Payment, one per order | PK `payment_id`; FK `order_id` | M60 on `created_at` | 12,806 | `payment_method` (dimension only) | Status `failed` on 0.9% of valid orders; not used for revenue or fees | None |
+| `returns` | Return request per order line | PK `return_id`; FK `order_id`, `order_item_id` | M60 on `requested_at` | 1,751 | `refund_amount`, `status`, `requested_at`, `return_shipping_cost`, `return_handling_cost`, `disposition`, `reason` | Refund ≈ 16% below net line value (O-006, O-008); `return_shipping_cost` null on 1.7% of non-rejected returns, `return_handling_cost` on none; a return requested more than 60 days after its order is picked up only by the weekly reload | None |
+| `subscriptions` | Subscription (current state) | PK `subscription_id`; FK `user_id`, `product_id` | R | 902 | `status`, `started_at`, `cancelled_at`, `cancel_reason`, `frequency_days` | State overwritten; `cancel_reason` in variant spellings, empty for 1.0% of cancelled | None |
+| `subscription_events` | Subscription event | PK `event_id`; FK `subscription_id` | M8 on `event_at` | 2,206 | `event_type`, `event_at`, `old_value`, `new_value` | Rows can arrive up to 7 days late (upstream catch-up) | None |
 | `products` | SKU (current) | PK `product_id`; unique `sku` | R | 48 | `category_id`, `pet_type`, `weight_lb` | `price`, `cost_price` are current values; historical values are on `order_items` | None |
 | `categories` | Category, two levels | PK `category_id`; FK `parent_id` | R | 8 | `name`, `parent_id` | — | None |
 | `promo_codes` | Promo code | PK `promo_code_id`; unique `code` | R | 4 | `code`, `discount_type`, `discount_value` | `discount_type` values differ from the earlier model assumption (finding 1, fixed) | None |
 | `currencies` | Currency | PK `currency_id`; unique `code` | R | 2 (USD, CAD) | `code` | CAD present but unused; a non-USD order stops the build (D-042) | None |
-| `order_statuses` | Status | PK `status_id`; unique `code` | R | 5 | `code` | — | None |
+| `order_statuses` | Status | PK `status_id`; unique `code` | R | 8 | `code` | 5 of 8 codes are used: `completed` 10,993, `cancelled` 976, `returned` 714, `shipped` 74, `processing` 49 orders; `pending`, `paid`, `delivered` have none (D-048) | None |
 | `warehouses` | Fulfillment center | PK `warehouse_id`; unique `code` | R | 3 | `code` | — | None |
-| `inventory` | Product × fulfillment center (current stock) | PK (`product_id`, `warehouse_id`) | R | ≤ 144 | — | Current state only; history comes from `inventory_movements` | None |
-| `purchase_orders` | Supplier PO | PK `po_id` | R | P | `expected_at`, `received_at`, `received_qty` | ~10% arrive 5–14 days late, ~5% short-shipped (business behavior, not defects) | None |
-| `inventory_lots` | Received lot | PK `lot_id` | R | P | `expires_at`, `on_hold` | — | None |
-| `inventory_movements` | Stock movement | PK `movement_id` | M8 on `occurred_at` | P | `movement_type`, `quantity` (stockouts: `stock_hold` / `stock_release`, negative stock) | Rows up to 7 days late | None |
+| `inventory` | Product × fulfillment center (current stock) | PK (`product_id`, `warehouse_id`) | R | 144 | — | Current state only; history comes from `inventory_movements` | None |
+| `purchase_orders` | Supplier PO | PK `po_id` | R | 1,247 | `expected_at`, `received_at`, `received_qty` | ~10% arrive 5–14 days late, ~5% short-shipped (business behavior, not defects) | None |
+| `inventory_lots` | Received lot | PK `lot_id` | R | 2,075 | `expires_at`, `on_hold` | — | None |
+| `inventory_movements` | Stock movement | PK `movement_id` | M8 on `occurred_at` | 25,105 | `movement_type`, `quantity` (stockouts: `stock_hold` / `stock_release`, negative stock) | Rows up to 7 days late | None |
 
 **Known incident.** 2026-12-14: about 6.5 overnight hours of store activity (signups, orders,
 subscription events, tickets, reviews) are missing; the gap was not backfilled (D-038).
@@ -140,14 +140,14 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 
 | Metric | Source fields | Coverage | Risk |
 | --- | --- | --- | --- |
-| Signups | `users.user_id`, `created_at` | Partial | ~1% invalid dates flagged and excluded; 2026-12-14 partial |
+| Signups | `users.user_id`, `created_at` | Partial | 0.9% invalid dates flagged and excluded; 2026-12-14 partial |
 | New customers | `orders.user_id`, `created_at`, `status_id` | Full | — |
 | 30-day activation | `users.created_at`, first valid order | Full | Orders before signup: signup date moved (metrics §10) |
 | Repeat rate 90d / 180d, Time to 2nd order | `orders.user_id`, `created_at`, `status_id` | Full | Right-censoring for recent cohorts (KM handles it) |
 | Retention Mk, Revenue retention Mk | `orders`, `order_items`, discounts, refunds | Full | Inherits discount and refund issues (G-05, G-06) |
 | Survival S(t), Churned customer, Reactivation | `orders`, `subscriptions.status`, `subscription_events` | Partial | "No active subscription" at a past date must be rebuilt from `subscription_events`; `subscriptions` holds current state only (G-02) |
 | Active customer | as above | Partial | Same as above |
-| Dimension: acquisition channel | `users.acquisition_channel` → `channel_aliases` seed | Partial | ~6% null → `unknown` |
+| Dimension: acquisition channel | `users.acquisition_channel` → `channel_aliases` seed | Partial | 5.6% null → `unknown` |
 | Dimension: promo code, first-order type | `orders.promo_code_id`, `subscription_id` | Full | — |
 | Dimension: fulfillment center | `orders.warehouse_id` → `warehouses.code` | Partial | Null before fulfillment centers opened |
 | Dimension: region | `orders.shipping_province_state`, fallback `addresses.province_state` valid at order time | Partial | Occasional nulls; fallback needs the address valid on the order date |
@@ -157,12 +157,12 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | Metric | Source fields | Coverage | Risk |
 | --- | --- | --- | --- |
 | GMV | `order_items.quantity × unit_price` | Full | After line deduplication (D-041) |
-| Discounts | `orders.discount_amount`, `promo_codes.discount_type`, `discount_value` | Partial | ~3% null plus invalid values, recalculated from the promo code; recalculation was wrong for percentage codes until D-035 |
+| Discounts | `orders.discount_amount`, `promo_codes.discount_type`, `discount_value` | Partial | 2.4% negative or above items, recalculated from the promo code; recalculation was wrong for percentage codes until D-035 |
 | Shipping paid by customer | `orders.shipping_amount` | Full | — |
 | Customer refunds, Refund rate | `returns.refund_amount`, `status` | Partial | Tax content and the 16% gap unresolved (O-006, O-008) |
-| COGS | `order_items.unit_cost`, `returns.disposition`, `quantity` | Partial | `unit_cost` null 2–3% → CM null |
-| Carrier shipping, pick/pack, payment fees | `orders.shipping_cost`, `fulfillment_cost`, `payment_fee` | Partial | Null 2–3% → `cm2_usd` null (D-032); excluded share reported in the data quality report |
-| Return logistics | `returns.return_shipping_cost`, `return_handling_cost` | Partial | Null 2–3% |
+| COGS | `order_items.unit_cost`, `returns.disposition`, `quantity` | Full | `unit_cost` has no nulls; a null would make CM null (D-043) |
+| Carrier shipping, pick/pack, payment fees | `orders.shipping_cost`, `fulfillment_cost`, `payment_fee` | Partial | Null on 4.5% of valid orders → `cm2_usd` null (D-032); excluded share reported in the data quality report |
+| Return logistics | `returns.return_shipping_cost`, `return_handling_cost` | Partial | Label cost null on 1.7% of non-rejected returns |
 | Net revenue, AOV, Discount rate | derived | Partial | Inherit discount issues |
 | CM1, CM2, CM2 %, Unprofitable order share, Customer CM2 | derived | Partial | Orders with missing costs excluded; bias if missingness clusters by fulfillment center or period (check in Phase 2) |
 | Cost of cancelled orders | `orders.status_id` = cancelled, cost fields | Proxy | No shipment timestamp: in-transit = cancelled with `shipping_cost > 0` (G-02) |
@@ -174,7 +174,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | Metric | Source fields | Coverage | Risk |
 | --- | --- | --- | --- |
 | Spend | `daily_spend.spend_usd` or `marketing_spend.spend_usd` | Partial | O-001; text amounts, negatives, ×10, duplicates, missing days, `channel_id` 99 |
-| CPL | spend, `users.acquisition_channel` | Full by channel, Partial by campaign | `utm_campaign` ~15% missing; campaign versions merged by stripping `_vN` |
+| CPL | spend, `users.acquisition_channel` | Full by channel, Partial by campaign | `utm_campaign` missing for 14.9% of paid signups; campaign versions merged by stripping `_vN` |
 | Paid CAC | media spend (fixed costs excluded), new customers by channel | Full | Fixed-cost campaigns must be excluded explicitly |
 | Blended CAC | all spend incl. fixed costs, all new customers | Full | Retail store operating cost is not in any source; offline_store has no spend |
 | Platform ROAS | `platform_reported_revenue`, spend | Full | Overstated by design; reported, never used for payback (D-019) |
@@ -197,7 +197,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 
 | Metric | Source fields | Coverage | Risk |
 | --- | --- | --- | --- |
-| On-time rate, Late rate | `orders.delivered_at`, `estimated_delivery_date`, `warehouse_id` | Partial | Outliers of 25–45 days (~2%); status/date conflicts (~2.5%); orders in transit are censored |
+| On-time rate, Late rate | `orders.delivered_at`, `estimated_delivery_date`, `warehouse_id` | Partial | Delivery of 25 days or longer (2.2%); no delivery date on 0.3% of completed orders; orders in transit are censored |
 | Delivery days | `orders.created_at`, `delivered_at` | Partial | Order-to-door only: without `shipped_at`, warehouse handling time cannot be separated from carrier transit, which limits H2 (G-02) |
 | Cancellation rate (pre-shipment / in-transit) | `orders.status_id`, `shipping_cost` | Proxy | Split by `shipping_cost > 0`; cancellation date unknown, rate is reported by order creation month |
 | Return rate, Return costs | `returns`, `order_items` | Full / Partial | Return cost nulls; returns later than 60 days arrive with the weekly reload |
@@ -229,7 +229,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | G-02 | No order status history or shipment timestamp; subscriptions current-state only | Cancellation split and timing, delivery decomposition, active subscriptions at past dates | Snapshots from the first production run; before that `shipping_cost > 0` proxy and event-based rebuild; request `shipped_at` from Engineering | Analysis owner, Engineering | D-036, O-013 |
 | G-03 | File contract drift not caught by tests | All file sources | Contract test on fixture headers | Analysis owner | D-037 |
 | G-04 | Two copies of spend; missing day vs paused campaign | Spend, CAC, CM3 | Completeness comparison by day and channel; restore days only where `campaign_events` shows the campaign live | CMO, analysis owner | O-001 |
-| G-05 | Missing cost fields (2–3%) | CM1, CM2 | Exclude and report share; test whether missingness clusters | Head of Operations, Finance | D-032 |
+| G-05 | Missing cost fields: no CM2 for 4.7% of valid orders | CM1, CM2 | Exclude and report share; test whether missingness clusters | Head of Operations, Finance | D-032 |
 | G-06 | Refund semantics unclear | Refunds, CM1 | EDA by status and disposition | Finance | O-006, O-008 |
 | G-07 | CRM consent not exported | Incremental lift | Pilot holdout or consent export | CRM Manager | O-012 |
 | G-08 | Load-time freshness on file sources | All file sources | Recency tests on business timestamps | Analysis owner | O-011 |
@@ -243,13 +243,13 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 
 | ID | Action | Phase | Status |
 | --- | --- | --- | --- |
-| A-1 | First full load, `make profile`, replace estimated volumes in §3 with measured values | 1 | Open |
+| A-1 | First full load, `make profile`, replace estimated volumes in §3 with measured values | 1 | In progress: Postgres done, file sources and Sheets open |
 | A-2 | Map `discount_type` in staging, add tests | 1 | Done (D-035) |
 | A-3 | Daily snapshots of `orders` and `subscriptions` | 1 | Done (D-036), history accrues from the first production run |
 | A-4 | File contract test, fixtures aligned with real exports | 1 | Done (D-037) |
 | A-5 | Staging for Storage and Sheets sources with recency tests | 2 | Open (O-011) |
 | A-6 | One-off reconciliation of `int_orders__economics` CM2 with the source view `order_economics` | 2 | Open |
-| A-7 | Data quality report: every issue in §3 with its measured share and the rule applied | 2 | Open |
+| A-7 | [Data quality report](data-quality-report.md): every issue in §3 with its measured share and the rule applied | 2 | In progress: Postgres section drafted, shares to be measured (D-049) |
 | A-8 | Request from owners: scoped Storage credential, consent export, `shipped_at`, timestamp time zone | 1–2 | Open (O-009, O-010, O-012, O-013) |
 
 ## Changelog
