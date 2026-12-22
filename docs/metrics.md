@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.4 · 2026-12-21 |
+| Version | 1.7 · 2026-12-21 |
 | Owner | Daria Natakhina |
 | Related documents | [Charter](charter.md) · [Source audit](source-audit.md) · [ADRs](decisions/) |
 
@@ -105,7 +105,7 @@ predicted CM3 impact. Metrics that are not in the tree do not go into reports.
 | Sales tax | Not revenue: collected on behalf of the state and excluded from all monetary metrics |
 | Incomplete periods | The current month and cohorts that have not yet lived through a metric's full window are flagged and excluded from summary averages |
 | Invalid signup dates | Signups dated in the future or before the store launch are flagged in `stg_postgres__users` (`is_future_signup`, `is_pre_launch_signup`) and excluded from signup counts |
-| Invalid order dates | Orders dated before the store launch or in the future (`fct_orders.has_invalid_date`) stay in revenue and margin totals and are excluded from first and repeat orders, cohorts, activity, churn and time series (D-051) |
+| Invalid order dates | Orders dated before the store launch or in the future (`fct_orders.has_invalid_date`) stay in revenue and margin totals and are excluded from first and repeat orders, cohorts, activity, churn and time series (D-051, D-052) |
 | Money | Rounded for display only; calculations keep full precision |
 
 ## 2. Core entities
@@ -150,7 +150,7 @@ Gross merchandise value     = Σ (order_items.unit_price × quantity)
 − Discounts                 = orders.discount_amount (promo code, sale)
 + Shipping paid by customer = orders.shipping_amount
 = Net revenue               (excluding tax)
-− Customer refunds          = Σ returns.refund_amount
+− Customer refunds          = Σ returns.refund_amount without sales tax, capped at the price paid (D-055, D-058)
 = Net revenue after refunds
 − COGS                      = Σ (order_items.unit_cost × quantity), less units restocked
 = CM1
@@ -166,12 +166,12 @@ Gross merchandise value     = Σ (order_items.unit_price × quantity)
 | Metric | Definition | Formula | Model |
 | --- | --- | --- | --- |
 | Net revenue | Revenue excluding tax, after discounts, including shipping paid by the customer | see waterfall | `fct_orders` |
-| AOV | Average order value | net revenue / valid orders | `fct_orders` |
+| AOV | Average order value | net revenue / valid orders without bulk orders (D-057) | `fct_orders` |
 | Discount rate | Discounts as a share of GMV | discounts / GMV | `fct_orders` |
 | Refund rate | Share of revenue refunded | customer refunds / net revenue | `fct_orders` |
 | CM1, CM2 | Order margin per the waterfall | see waterfall | `int_orders__economics` |
 | CM2 % | Order margin rate | CM2 / net revenue | `fct_orders` |
-| Unprofitable order share | Orders with CM2 < 0 | count(CM2 < 0) / valid orders | `fct_orders` |
+| Unprofitable order share | Orders with CM2 < 0 | count(CM2 < 0) / valid orders with CM2 | `fct_orders` |
 | Cost of cancelled orders | Costs of `cancelled` orders cancelled in transit (zero revenue, costs remain) | Σ (shipping_cost + fulfillment_cost + payment_fee) | `fct_orders` |
 | CM3 | Margin after marketing, the North Star | Σ CM2 − marketing spend for the period | `mart_channel_unit_economics` |
 | Customer CM2 | Cumulative CM2 of a customer since the first order | Σ CM2 of the customer's orders | `dim_customers` |
@@ -253,6 +253,9 @@ Decisions are based on incremental lift only.
 | `channel_id = 99` and missing days in spend | Unknown channel excluded and logged in the data quality report; missing days restored where Google Sheets has the data |
 | Spend present in both CSV and Google Sheets | The source of truth is chosen in Phase 2 based on completeness and recorded in an ADR |
 | Duplicate CRM events | Deduplicated on `event_id`, then on (user_id, message_id, event_type, event_time) |
+| Order with a line of 25 units or more | Quantity error (`is_bulk_order`): units and amounts are null and left out of every money metric; the order counts as a purchase for customers, cohorts and retention (D-057). LTV of these customers misses that order; `dim_customers.has_bulk_order` marks them for sensitivity checks |
+| Refund above the amount paid | Capped at the discounted price of the returned units (D-058) |
+| Valid order with a failed payment | Counts in revenue, flagged as `has_failed_payment` (D-053) |
 | Order placed before signup | Signup date is moved to the first order date and the record is flagged |
 | Pre-shipment vs in-transit cancellation | The source has no shipment timestamp: a cancelled order with `shipping_cost > 0` counts as cancelled in transit. Replaced by status history from snapshots once available (D-036, O-013) |
 | Order with a percentage promo code and an invalid discount | Discount recalculated as `items_amount × discount_value / 100`; fixed codes apply `discount_value` capped at `items_amount` (D-035) |
@@ -266,3 +269,6 @@ Decisions are based on incremental lift only.
 | 2026-12-19 | 1.2 | After the source audit: in-transit cancellation rule, cancellation rate by creation month, promo discount recalculation by code type |
 | 2026-12-21 | 1.3 | Repeated lines of one product count unless they exceed the order header (D-041); CM1 null when unit cost is missing (D-043); non-USD order stops the build (D-042) |
 | 2026-12-21 | 1.4 | Orders with an invalid date excluded from cohorts, activity and time series (D-051) |
+| 2026-12-21 | 1.5 | Orders with a failed payment stay in revenue and are flagged (D-053) |
+| 2026-12-21 | 1.6 | Refunds without sales tax (D-055); bulk orders reported separately (D-056) |
+| 2026-12-21 | 1.7 | Bulk orders excluded from money metrics (D-057); refunds capped at the price paid (D-058) |

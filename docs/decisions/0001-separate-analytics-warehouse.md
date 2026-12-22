@@ -17,8 +17,9 @@ BigQuery for production, DuckDB for local development and tests. dbt models are 
 ## Rationale
 - Analytical queries do not load the store database, and store changes do not break reports without warning.
 - All sources, including files and Google Sheets, meet in one warehouse.
-- BigQuery is free in sandbox mode, widely used, and connects to any BI tool.
+- BigQuery has a free tier (10 GiB of storage and 1 TiB of queries per month), is widely used, and connects to any BI tool.
 - DuckDB allows development and test runs without the cloud and at no cost.
 
 ## Consequences
-An ELT pipeline and a schedule (GitHub Actions) are required, plus a dedicated GCP service account.
+An ELT pipeline and a schedule (GitHub Actions) are required, plus a dedicated GCP service account
+and a GCP project with billing enabled: the sandbox has no DML, which merge loads and snapshots need.

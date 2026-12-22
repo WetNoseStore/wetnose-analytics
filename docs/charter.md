@@ -171,7 +171,7 @@ Owners, access, grain, keys, known quality issues, PII and metric coverage per t
 - Acquisition attribution: signup channel (`acquisition_channel`) and `utm_campaign`, last touch. Multi-touch attribution is out of scope, except MMM as a cross-check.
 - Active customer: a valid order in the last 90 days or an active/paused subscription; churned after 120 days without an order (provisional, D-017).
 - About 18 months of history: cohorts older than 12 months are small, so conclusions about them carry wide intervals.
-- Zero infrastructure budget: BigQuery sandbox, GitHub Actions, open-source tooling.
+- Zero infrastructure budget: BigQuery free tier, GitHub Actions, open-source tooling.
 
 ## 13. Risks
 
@@ -187,7 +187,7 @@ Owners, access, grain, keys, known quality issues, PII and metric coverage per t
 ## 14. Success criteria
 
 1. Each of Q1–Q5 is closed with a quantified finding, a confidence interval, and a confidence level.
-2. Three recommendations are sized in $ of 12-month CM3 impact and agreed with their owners (CMO, Operations, CRM).
+2. Three recommendations are sized in $ of 12-month CM3 impact, each with an owner (CMO, Operations, CRM) and the assumptions it depends on.
 3. Each recommendation has a validation design: metric, guardrails, sample size, duration.
 4. Every number in the memo can be reproduced from the repository with a single command.
 

@@ -29,9 +29,17 @@ The table owner and `service_role` bypass RLS. A client that uses the `anon` key
 Connection string via the Session pooler with this user -> secret `ANALYTICS_DB_URI`.
 
 ## BigQuery
-1. Create a Google Cloud project (the sandbox without a billing account works).
+1. Create a Google Cloud project with billing enabled. The [sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox) is not enough: it has no DML,
+   which `merge` loads and dbt snapshots need, and its tables expire after 60 days.
+   The [free tier](https://docs.cloud.google.com/free/docs/free-cloud-features) still applies: 10 GiB of storage and 1 TiB of queries per month.
+   If the project started as a sandbox, remove the 60-day expiration from its existing datasets and tables.
 2. IAM -> service account `wetnose-elt` with roles BigQuery Data Editor and BigQuery Job User.
 3. Create a JSON key. Never commit it or paste it anywhere.
+4. Cost guardrails, before the first load:
+   - Billing -> Budgets & alerts: a monthly [budget](https://docs.cloud.google.com/billing/docs/how-to/budgets) with email alerts. An alerts-only budget notifies but does not stop spending.
+   - IAM & Admin -> Quotas & System Limits -> BigQuery API: lower [Query usage per day](https://docs.cloud.google.com/bigquery/docs/custom-quotas)
+     from the default 200 TiB to 1 TiB or less. The limit is approximate and resets at midnight Pacific Time.
+5. Set the secrets and variables below. `GCP_PROJECT` goes last: the scheduled load is skipped until it is set.
 
 ## GitHub
 Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GCP_SERVICE_ACCOUNT_JSON`.

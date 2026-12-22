@@ -16,7 +16,7 @@ to recommendations for leadership with the impact estimated in dollars.
 4. Which orders and customers lose money after all variable costs?
 5. Which three actions have the largest impact on margin, and how do we validate them?
 
-Details: [charter](docs/charter.md) · [metrics dictionary](docs/metrics.md) · [decision log](docs/decision-log.md) · [source audit](docs/source-audit.md) · [data quality report](docs/data-quality-report.md) · [ADRs](docs/decisions/)
+Details: [charter](docs/charter.md) · [metrics dictionary](docs/metrics.md) · [decision log](docs/decision-log.md) · [source audit](docs/source-audit.md) · [data quality report](docs/data-quality-report.md) · [stakeholder questions](docs/stakeholder-questions.md) · [ADRs](docs/decisions/)
 
 ## Architecture
 
@@ -57,7 +57,7 @@ db/          store database access: read-only role, Row Level Security
 dbt/         models (staging, intermediate, marts), tests, macros, seeds, snapshots
 analysis/    notebooks, one per question
 app/         dashboard web app (Phase 6)
-docs/        charter, metrics, decision log, source audit, data quality report, ADRs, setup
+docs/        charter, metrics, decision log, source audit, data quality report, stakeholder questions, ADRs, setup
 tests/       loader tests and fixtures
 ```
 
@@ -69,4 +69,4 @@ make elt                # sources → raw (local DuckDB by default)
 make dbt                # dbt models and tests
 make profile            # raw-layer profile: rows, duplicate keys, nulls, date ranges
 ```
-Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).
+Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh, once the BigQuery project is configured; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).

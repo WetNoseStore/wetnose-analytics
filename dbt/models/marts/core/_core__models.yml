@@ -5,6 +5,8 @@ models:
     description: >
       One row per order, all statuses. Margin waterfall from `int_orders__economics`, order sequence
       per customer, delivery performance. Filter on `is_valid_order` for customer order counts.
+      Units and all amounts are null on orders with a quantity error (`is_bulk_order`, D-057): divide by
+      orders with an amount, not by all orders.
     config:
       tags: [finance]
     columns:
@@ -27,7 +29,8 @@ models:
         description: First day of the order month.
       - name: has_invalid_date
         description: >
-          Order date is missing, before the store launch (`var('store_launch_date')`) or in the future.
+          Order date is missing, before the store launch (`var('store_launch_date')`) or in the future,
+          i.e. later than the first snapshot that contains the order (D-052).
           Such orders stay in totals; exclude them from cohorts, activity and time series (D-051).
         data_tests: [not_null]
       - name: order_status
@@ -49,6 +52,8 @@ models:
         description: Applied promo code.
       - name: payment_method
         description: Payment method.
+      - name: has_failed_payment
+        description: The payment has status `failed`. The order still counts in revenue (D-053).
       - name: shipping_state
         description: Shipping state.
       - name: currency_code
@@ -57,6 +62,11 @@ models:
         description: Order lines.
       - name: units
         description: Units.
+      - name: is_bulk_order
+        description: >
+          A line has at least `var('bulk_line_min_units')` units, which is a quantity entry error; units and
+          amounts are null, the order still counts for retention (D-057).
+        data_tests: [not_null]
       - name: estimated_delivery_date
         description: Promised delivery date.
       - name: delivered_at
@@ -74,7 +84,7 @@ models:
       - name: net_revenue_usd
         description: '{{ doc("col_net_revenue") }}'
       - name: refunds_usd
-        description: Customer refunds, USD.
+        description: Customer refunds without sales tax, capped at the discounted price of the returned units, USD (D-055, D-058).
       - name: return_count
         description: Return requests.
       - name: cogs_usd
@@ -133,6 +143,8 @@ models:
         description: Has at least one valid order.
       - name: has_invalid_order_date
         description: At least one valid order has an invalid date, so the first order and cohort may be wrong; use to test sensitivity.
+      - name: has_bulk_order
+        description: At least one valid order has a quantity error, so lifetime value is understated; use to test sensitivity (D-057).
       - name: first_order_date
         description: Date of the first valid order with a valid date; null when there is none.
       - name: cohort_month
@@ -150,7 +162,7 @@ models:
       - name: first_order_warehouse_id
         description: Fulfillment center of the first order.
       - name: lifetime_net_revenue_usd
-        description: Σ (net revenue − refunds) across valid orders, USD.
+        description: Σ (net revenue − refunds) across valid orders, USD; without bulk orders, null when there are no others (D-057).
       - name: lifetime_cm2_usd
         description: Σ CM2 across valid orders with complete costs, USD.
       - name: subscription_count

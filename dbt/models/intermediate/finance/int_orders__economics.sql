@@ -32,6 +32,7 @@ items as (
         order_id,
         count(*) as line_count,
         sum(quantity) as units,
+        max(quantity) as max_line_quantity,
         sum(unit_price * quantity) as gmv,
         sum(unit_cost_usd * quantity) as cogs_usd,
         count(case when unit_cost_usd is null then 1 end) as lines_missing_cost
@@ -44,6 +45,26 @@ returns_by_order as (
         returns.order_id,
         count(*) as return_count,
         sum(case when returns.return_status != 'rejected' then returns.refund_amount else 0 end) as refunds,
+        -- null when any returned line has no price or quantity: the cap is unknown, not zero
+        case
+            when
+                count(
+                    case
+                        when
+                            returns.return_status != 'rejected'
+                            and returns.returned_quantity * order_items.unit_price is null
+                            then 1
+                    end
+                ) = 0
+                then
+                    sum(
+                        case
+                            when returns.return_status != 'rejected'
+                                then returns.returned_quantity * order_items.unit_price
+                            else 0
+                        end
+                    )
+        end as returned_items_amount,
         sum(
             case
                 when returns.disposition = 'restocked'
@@ -80,6 +101,7 @@ joined as (
         coalesce(items.cogs_usd, 0) as cogs_gross_usd,
         coalesce(items.line_count, 0) as line_count,
         coalesce(items.units, 0) as units,
+        coalesce(items.max_line_quantity >= {{ var('bulk_line_min_units') }}, false) as is_bulk_order,
         coalesce(orders.shipping_amount, 0) as shipping_amount,
         orders.discount_amount,
 
@@ -95,7 +117,19 @@ joined as (
         and promo_codes.promo_code_id is not null as is_discount_recalculated,
 
         coalesce(returns_by_order.return_count, 0) as return_count,
-        coalesce(returns_by_order.refunds, 0) as refunds,
+        -- refunds include sales tax, revenue does not: tax is removed at the order's effective rate (D-055)
+        coalesce(
+            round(
+                returns_by_order.refunds * case
+                    when orders.tax_amount > 0 and orders.items_amount > coalesce(orders.discount_amount, 0)
+                        then
+                            (orders.items_amount - coalesce(orders.discount_amount, 0))
+                            / (orders.items_amount - coalesce(orders.discount_amount, 0) + orders.tax_amount)
+                    else 1
+                end, 2
+            ), 0
+        ) as refunds,
+        returns_by_order.returned_items_amount,
         coalesce(returns_by_order.restocked_cogs_usd, 0) as restocked_cogs_usd,
         coalesce(returns_by_order.return_logistics_usd, 0) as return_logistics_usd,
 
@@ -129,6 +163,7 @@ usd as (
         currency_code,
         line_count,
         units,
+        is_bulk_order,
         return_count,
         has_missing_cogs,
         has_missing_costs,
@@ -138,7 +173,19 @@ usd as (
         case when is_valid_order then gmv else 0 end as gmv_usd,
         case when is_valid_order then discount_clean else 0 end as discount_usd,
         case when is_valid_order then shipping_amount else 0 end as shipping_revenue_usd,
-        case when is_valid_order then refunds else 0 end as refunds_usd,
+        -- a refund above the discounted price of the returned units is a recording error (D-058);
+        -- it stays as recorded when that price is unknown
+        case
+            when is_valid_order
+                then least(
+                    refunds,
+                    coalesce(
+                        round(returned_items_amount * (1 - discount_clean / nullif(items_amount, 0)), 2),
+                        refunds
+                    )
+                )
+            else 0
+        end as refunds_usd,
         case when is_valid_order then cogs_gross_usd - restocked_cogs_usd else 0 end as cogs_usd,
         coalesce(shipping_cost_usd, 0) as shipping_cost_usd,
         coalesce(fulfillment_cost_usd, 0) as fulfillment_cost_usd,
@@ -162,6 +209,7 @@ select
     currency_code,
     line_count,
     units,
+    is_bulk_order,
     return_count,
 
     gmv_usd,

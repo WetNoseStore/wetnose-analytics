@@ -65,6 +65,10 @@ models:
         description: Order lines after deduplication.
       - name: units
         description: Units ordered.
+      - name: is_bulk_order
+        description: >
+          A line has at least `var('bulk_line_min_units')` units, which is a quantity entry error. Amounts are
+          kept as recorded here and set to null in `fct_orders` (D-057).
       - name: return_count
         description: Return requests on the order, any status.
       - name: gmv_usd
@@ -86,7 +90,9 @@ models:
               arguments:
                 min_value: 0
       - name: refunds_usd
-        description: Refunds on non-rejected returns, USD.
+        description: >
+          Refunds on non-rejected returns, USD, without sales tax (D-055), capped at the discounted price of
+          the returned units (D-058); not capped when that price is unknown.
       - name: cogs_usd
         description: Σ unit_cost × quantity minus cost of restocked returned units, USD.
       - name: cm1_usd

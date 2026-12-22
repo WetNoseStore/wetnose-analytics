@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   elt:
+    # skipped until the BigQuery project is configured (D-054)
+    if: vars.GCP_PROJECT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

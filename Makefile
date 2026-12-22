@@ -40,6 +40,7 @@ docs-static:      ## build the single-file docs site published to GitHub Pages: 
 	rm -f /tmp/wetnose-stub.duckdb
 	cd dbt && $(STUB) uv run dbt run-operation create_source_stubs --profiles-dir . \
 		&& $(STUB) uv run dbt seed --profiles-dir . \
+		&& $(STUB) uv run dbt snapshot --profiles-dir . \
 		&& $(STUB) uv run dbt run --empty --profiles-dir . \
 		&& $(STUB) uv run dbt docs generate --static --profiles-dir . \
 		&& mkdir -p site && cp target/static_index.html site/index.html

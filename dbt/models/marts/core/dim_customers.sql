@@ -24,7 +24,8 @@ order_stats as (
         min(case when order_number = 2 then order_date end) as second_order_date,
         sum(net_revenue_usd - refunds_usd) as lifetime_net_revenue_usd,
         sum(cm2_usd) as lifetime_cm2_usd,
-        max(case when has_invalid_date then 1 else 0 end) = 1 as has_invalid_order_date
+        max(case when has_invalid_date then 1 else 0 end) = 1 as has_invalid_order_date,
+        max(case when is_bulk_order then 1 else 0 end) = 1 as has_bulk_order
     from orders
     group by customer_id
 ),
@@ -67,6 +68,7 @@ joined as (
 
         order_stats.customer_id is not null as is_customer,
         coalesce(order_stats.has_invalid_order_date, false) as has_invalid_order_date,
+        coalesce(order_stats.has_bulk_order, false) as has_bulk_order,
         order_stats.first_order_date,
         {{ month_start('order_stats.first_order_date') }} as cohort_month,
         order_stats.second_order_date,
@@ -75,7 +77,11 @@ joined as (
         first_orders.first_order_promo_code,
         first_orders.is_first_order_subscription,
         first_orders.first_order_warehouse_id,
-        coalesce(order_stats.lifetime_net_revenue_usd, 0) as lifetime_net_revenue_usd,
+        -- null for customers with bulk orders only: their revenue is unknown, not zero (D-057)
+        case
+            when order_stats.customer_id is null then 0
+            else order_stats.lifetime_net_revenue_usd
+        end as lifetime_net_revenue_usd,
         order_stats.lifetime_cm2_usd,
 
         coalesce(subscription_stats.subscription_count, 0) as subscription_count,

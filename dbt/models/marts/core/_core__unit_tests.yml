@@ -3,8 +3,10 @@ version: 2
 unit_tests:
   - name: test_fct_orders_invalid_dates
     description: >
-      One customer: order before launch, two regular orders, order in the future. Only the regular
-      orders are numbered; every order keeps its GMV.
+      One customer: order before launch, two regular orders, order in the future, and an order whose
+      date has passed but was in the future when first seen. Only the regular orders are numbered;
+      orders with an invalid date keep their GMV. Order 3 has a failed payment. Order 6 is a
+      bulk order: it is numbered, its amounts are null.
     model: fct_orders
     given:
       - input: ref('stg_postgres__orders')
@@ -13,43 +15,60 @@ unit_tests:
           - {order_id: 2, customer_id: 100, ordered_at: '2025-06-01 12:00:00+00', order_date: '2025-06-01'}
           - {order_id: 3, customer_id: 100, ordered_at: '2025-09-01 12:00:00+00', order_date: '2025-09-01'}
           - {order_id: 4, customer_id: 100, ordered_at: '2099-01-01 12:00:00+00', order_date: '2099-01-01'}
+          - {order_id: 5, customer_id: 100, ordered_at: '2025-10-02 12:00:00+00', order_date: '2025-10-02'}
+          - {order_id: 6, customer_id: 100, ordered_at: '2025-11-01 12:00:00+00', order_date: '2025-11-01'}
+      - input: ref('snp_postgres__orders')
+        rows:
+          - {order_id: 3, dbt_valid_from: '2025-09-02 12:00:00'}
+          - {order_id: 5, dbt_valid_from: '2025-10-01 12:00:00'}
+          - {order_id: 5, dbt_valid_from: '2025-10-05 12:00:00'}
       - input: ref('int_orders__economics')
         rows:
-          - {order_id: 1, is_valid_order: true, gmv_usd: 10}
-          - {order_id: 2, is_valid_order: true, gmv_usd: 20}
-          - {order_id: 3, is_valid_order: true, gmv_usd: 30}
-          - {order_id: 4, is_valid_order: true, gmv_usd: 40}
+          - {order_id: 1, is_valid_order: true, is_bulk_order: false, gmv_usd: 10}
+          - {order_id: 2, is_valid_order: true, is_bulk_order: false, gmv_usd: 20}
+          - {order_id: 3, is_valid_order: true, is_bulk_order: false, gmv_usd: 30}
+          - {order_id: 4, is_valid_order: true, is_bulk_order: false, gmv_usd: 40}
+          - {order_id: 5, is_valid_order: true, is_bulk_order: false, gmv_usd: 50}
+          - {order_id: 6, is_valid_order: true, is_bulk_order: true, gmv_usd: 6000}
       - input: ref('stg_postgres__promo_codes')
         rows: []
       - input: ref('stg_postgres__payments')
-        rows: []
+        rows:
+          - {payment_id: 1, order_id: 2, payment_status: paid}
+          - {payment_id: 2, order_id: 3, payment_status: failed}
     expect:
       rows:
-        - {order_id: 1, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 10}
-        - {order_id: 2, has_invalid_date: false, order_number: 1, is_first_order: true, gmv_usd: 20}
-        - {order_id: 3, has_invalid_date: false, order_number: 2, is_first_order: false, gmv_usd: 30}
-        - {order_id: 4, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 40}
+        - {order_id: 1, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 10, has_failed_payment: false}
+        - {order_id: 2, has_invalid_date: false, order_number: 1, is_first_order: true, gmv_usd: 20, has_failed_payment: false}
+        - {order_id: 3, has_invalid_date: false, order_number: 2, is_first_order: false, gmv_usd: 30, has_failed_payment: true}
+        - {order_id: 4, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 40, has_failed_payment: false}
+        - {order_id: 5, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 50, has_failed_payment: false}
+        - {order_id: 6, has_invalid_date: false, order_number: 3, is_first_order: false, gmv_usd: null, has_failed_payment: false}
 
   - name: test_dim_customers_invalid_order_dates
     description: >
       Customer 100 has an order before launch, one regular order and one in the future: dates come from
       the regular order, revenue from all three. Customer 101 has only an order in the future: a
-      customer without a cohort, not active and not churned.
+      customer without a cohort, not active and not churned. Customer 102 has only a bulk order: a cohort,
+      but no lifetime revenue.
     model: dim_customers
     given:
       - input: ref('stg_postgres__users')
         rows:
           - {customer_id: 100, signup_date: '2025-06-01'}
           - {customer_id: 101, signup_date: '2025-06-01'}
+          - {customer_id: 102, signup_date: '2025-06-01'}
       - input: ref('fct_orders')
         rows:
           - {order_id: 1, customer_id: 100, is_valid_order: true, has_invalid_date: true, order_date: '2017-01-22', net_revenue_usd: 10, refunds_usd: 0, is_first_order: false}
           - {order_id: 2, customer_id: 100, is_valid_order: true, has_invalid_date: false, order_date: '2025-06-10', net_revenue_usd: 20, refunds_usd: 0, order_number: 1, is_first_order: true}
           - {order_id: 3, customer_id: 100, is_valid_order: true, has_invalid_date: true, order_date: '2099-01-01', net_revenue_usd: 30, refunds_usd: 0, is_first_order: false}
           - {order_id: 4, customer_id: 101, is_valid_order: true, has_invalid_date: true, order_date: '2099-01-01', net_revenue_usd: 40, refunds_usd: 0, is_first_order: false}
+          - {order_id: 5, customer_id: 102, is_valid_order: true, is_bulk_order: true, has_invalid_date: false, order_date: '2025-06-12', net_revenue_usd: null, refunds_usd: null, order_number: 1, is_first_order: true}
       - input: ref('stg_postgres__subscriptions')
         rows: []
     expect:
       rows:
         - {customer_id: 100, is_customer: true, has_invalid_order_date: true, first_order_date: '2025-06-10', last_order_date: '2025-06-10', valid_order_count: 3, lifetime_net_revenue_usd: 60, is_active: false}
         - {customer_id: 101, is_customer: true, has_invalid_order_date: true, first_order_date: null, last_order_date: null, valid_order_count: 1, lifetime_net_revenue_usd: 40, is_active: false}
+        - {customer_id: 102, is_customer: true, has_invalid_order_date: false, first_order_date: '2025-06-12', last_order_date: '2025-06-12', valid_order_count: 1, lifetime_net_revenue_usd: null, is_active: false}

@@ -1,5 +1,6 @@
 -- Grain: 1 row = all valid orders.
 -- Effect of D-041: what GMV and CM2 were when every repeated product line was dropped (D-031).
+-- Amounts as recorded, bulk orders included (D-057).
 with
 
 items as (
@@ -43,7 +44,7 @@ totals as (
         sum(orders.gmv_usd - coalesce(restored.gmv_usd, 0)) as gmv_before_usd,
         -- null cm2 (missing costs) stays excluded on both sides
         sum(orders.cm2_usd - coalesce(restored.cm2_usd, 0)) as cm2_before_usd
-    from {{ ref('fct_orders') }} as orders
+    from {{ ref('int_orders__economics') }} as orders
     left join restored on orders.order_id = restored.order_id
     where orders.is_valid_order
 )

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 0.3 · 2026-12-21 |
+| Version | 1.1 · 2026-12-21 |
 | Owner | Daria Natakhina |
 | Phase | 2, data quality and modeling |
 | Scope | Store database (Postgres), 18 tables, full load of 2026-12-21. File exports and the marketing workbook are added once they are loaded |
@@ -16,13 +16,15 @@ about it. **Measured** values come from the load above. **Estimate** is the expe
 
 | # | Finding | Size | Status |
 | --- | --- | --- | --- |
-| 1 | Valid order lines were removed as duplicates by the project's own deduplication rule | GMV understated by $95,367 (7.3%), CM2 by $51,021 (16.8%) | Fixed (D-041) |
+| 1 | Valid order lines were removed as duplicates by the project's own deduplication rule | GMV understated by $95,367 (7.3%), CM2 by $51,021 (16.4%) | Fixed (D-041) |
 | 2 | Order lines and order headers agree after the fix | 0 mismatches in 12,806 orders | Verified |
 | 3 | Valid orders without CM2 because a cost is missing | 557 orders (4.71%), $76,708 of GMV (5.8%) | Excluded from margin metrics (D-032); clustering not checked yet |
 | 4 | Discounts below zero or above merchandise value | 313 orders (2.44%), $32,465 of GMV (2.5%) | Recalculated from the promo code (D-035) |
 | 5 | Orders dated before the 2025-06-01 launch or in the future | 149 and 23 orders, $15,738 of GMV (1.2%) | Flagged; kept in totals, excluded from cohorts and activity (D-051) |
-| 6 | Valid orders with a failed payment | 110 orders (0.93%) | Open (O-016): they still count as revenue |
-| 7 | Expected defects that are not in the data | Missing unit cost, repeated return requests, duplicate subscriptions, missing fulfillment center: 0 rows each | No rule needed |
+| 6 | Valid orders with a failed payment | 110 orders (0.93%), $12,176 of GMV (0.9%) | Kept in revenue: Finance confirmed the money was collected (D-053) |
+| 7 | Quantity errors: lines of 25 units or more, none with 6–24, stock issued for exactly 20 | 291 lines (1.25%), $391,190, **29.8% of GMV** | Confirmed by Operations; excluded from money metrics, kept for retention (D-057) |
+| 8 | Refunds include sales tax and were subtracted from revenue without tax | 1,505 of 1,551 refunds (97.0%) | Fixed: tax removed (D-055); CM2 rose by $6,164 (2.0%) |
+| 9 | Expected defects that are not in the data | Missing unit cost, repeated return requests, missing fulfillment center: 0 rows each | No rule needed |
 
 ## 2. Valid order lines removed as duplicates
 
@@ -37,10 +39,11 @@ of one order, and the rule removed those lines as well.
 | Metric | Before | After | Understated by |
 | --- | --- | --- | --- |
 | GMV | $1,217,670.17 | $1,313,037.62 | $95,367.45 (7.3%) |
-| CM2 | $252,094.21 | $303,114.93 | $51,020.72 (16.8%) |
+| CM2 | $259,797.07 | $310,817.79 | $51,020.72 (16.4%) |
 
 1,350 of 11,830 valid orders (11.4%) were affected. CM2 excludes orders with missing cost fields on
-both sides.
+both sides. Refunds are net of sales tax and capped (D-055, D-058). The table
+includes the bulk orders that were excluded later (D-057).
 
 **How it was fixed.** A repeated line is a duplicate only when it takes the running line total above
 `orders.items_amount`; other repeated lines are kept
@@ -80,13 +83,16 @@ Checks overlap, so GMV must not be added up across rows. A dash means the source
 | `total_mismatch` | `total_amount` ≠ items − discount + shipping + tax | ~2% | 48 of 12,233 (0.39%), $4,828 GMV | None | `total_amount` is not used (D-016) |
 | `cost_field_null` | Shipping, pick-and-pack or payment cost missing | 2–3% per field | 534 of 11,830 (4.51%), $72,689 GMV | CM2, CM3 | CM2 is null, order excluded from margin metrics (D-032) |
 | `cm2_not_computable` | Valid orders without CM2 for any reason | — | 557 of 11,830 (4.71%), $76,708 GMV | CM2, CM3, LTV | Excluded, share reported here |
-| `delivered_status_conflict`, `completed_not_delivered` | Delivery date contradicts the order status | ~2.5% of orders, all status conflicts | 0 of 11,667; 40 of 11,707 (0.34%), $2,942 GMV | On-time rate, delivery days | No rule yet |
+| `delivered_status_conflict`, `completed_not_delivered` | Delivery date contradicts the order status | ~2.5% of orders, all status conflicts | 0 of 11,667; 40 of 11,707 (0.34%), $2,942 GMV | On-time rate, delivery days | All 40 are returned orders; no delivery date, so excluded from delivery metrics |
+| `delivered_within_12_hours` | Delivered within 12 hours of the order | — | 37 of 11,667 (0.32%), $9,430 GMV | Delivery days | No rule yet |
 | `delivered_before_order` | Delivered earlier than ordered | — | 0 of 11,667 | Delivery days | Not needed |
 | `delivery_25_days_or_more` | Delivery took 25 days or longer | ~2% | 253 of 11,667 (2.17%), $27,308 GMV | Delivery days | No rule yet; use medians and percentiles |
 | `future_order` | Order dated in the future | — | 23 of 12,806 (0.18%), $2,313 GMV | Active customers, daily series | Flagged, excluded from cohorts and activity (D-051) |
 | `order_before_launch` | Order dated before 2025-06-01 | — | 149 of 12,806 (1.16%), $13,425 GMV | Cohorts, retention | Flagged, excluded from cohorts and activity (D-051) |
-| `order_before_signup` | First order earlier than signup | — | 9 of 12,806 (0.07%), $650 GMV | 30-day activation | Signup date moved to the first order date and flagged |
+| `order_before_signup` | First order earlier than signup | — | 62 of 12,806 (0.48%), $6,323 GMV; 9 of them on an earlier calendar date | 30-day activation | Signup date moved to the first order date and flagged |
 | `tax_null` | Sales tax missing | Occasional | 272 of 12,806 (2.12%), $23,977 GMV | None | Tax is excluded from revenue (D-014) |
+| `tax_rate_unusual_for_state` | Tax rate differs from the state's usual one | — | 128 of 10,181 (1.26%), $13,207 GMV | None | Tax is excluded from revenue (D-014) |
+| `city_variant_format` | City with extra spaces or in one case | ~6% | 690 of 12,806 orders (5.39%); 363 of 7,120 addresses (5.10%) | City breakdowns | Not used in models |
 | `state_null` | Shipping state missing | Occasional | 497 of 12,806 (3.88%), $56,748 GMV | Region breakdowns | Kept as null |
 | `warehouse_null` | Fulfillment center missing | — | 0 of 12,806 | Fulfillment center breakdowns | Not needed |
 | `partial_day_2026_12_14` | About 6.5 overnight hours missing after an outage | One day | 28 of 12,806 (0.22%), $1,619 GMV | Daily series | Not imputed; day excluded from daily baselines (D-038), under review (O-017) |
@@ -97,6 +103,10 @@ rather than real earlier sales; the cause is not confirmed. If such an order was
 first one, the cohort is taken from the next order; `dim_customers.has_invalid_order_date` marks these
 customers for sensitivity checks.
 
+**Dates in the future.** An order counts as future-dated if its date is later than the first snapshot
+that contains it. The build time alone is not enough: on the same data the count fell from 23 to 22
+within half an hour, when the date of one order passed (D-052). Signups still have this problem (O-018).
+
 **2026-12-14.** 28 orders were recorded that day, against an average of about 22 per day since launch.
 The daily total does not show the outage; the missing hours have to be checked by hour (O-017).
 
@@ -105,16 +115,46 @@ The daily total does not show the outage; the missing hours have to be checked b
 | Check | Issue | Estimate | Measured | Metrics affected | Treatment |
 | --- | --- | --- | --- | --- | --- |
 | `duplicate_line` | Duplicate order line with a new ID | — | 352 of 23,692 (1.49%) | GMV, COGS, units | Removed (D-041) |
-| `repeated_product_valid` | Same product on several valid lines (not a defect) | — | 1,535 of 23,692 (6.48%) | same | Kept (D-041) |
+| `repeated_product_valid` | Same product on several valid lines (not a defect) | — | 1,535 of 23,692 (6.48%), $95,367 GMV | same | Kept (D-041) |
+| `quantity_25_or_more` | 25 units or more on one line | — | 291 of 23,340 (1.25%), $391,190 GMV | GMV, AOV, CM1–CM3, LTV | Excluded from money metrics (D-057) |
 | `unit_cost_null` | Unit cost missing | 2–3% | 0 of 23,340 | CM1–CM3 | CM1 and CM2 would be null (D-043) |
-| `failed_on_valid_order`, `paid_on_cancelled_order` | Payment status contradicts the order status | — | 110 of 11,830 (0.93%); 0 of 976 | GMV, net revenue, CM1–CM3 | Open (O-016): payment status is not used for revenue |
+| `failed_on_valid_order`, `paid_on_cancelled_order` | Payment status contradicts the order status | — | 110 of 11,830 (0.93%), $12,176 GMV; 0 of 976 | GMV, net revenue, CM1–CM3 | Flagged (`has_failed_payment`), kept in revenue (D-053) |
 | `amount_mismatch` | Payment amount ≠ order total | — | 0 of 12,806 | None | Payment amount is not used for revenue |
 | `repeated_request_for_line` | Several return requests for one line | — | 0 of 1,751 | Refunds, return rate | All kept; rejected requests carry no refund (D-032) |
 | `returned_above_ordered` | More units returned than ordered | — | 0 of 1,751 | Refunds, COGS | Not needed |
 | `return_line_missing` | Return points to a missing line | — | 0 of 1,751 | COGS | Not needed |
 | `requested_before_order` | Return requested before the order | — | 0 of 1,751 | Return timing | Not needed |
+| `requested_before_delivery` | Return requested before delivery | — | 19 of 1,683 (1.13%) | Return timing | Return kept; to be excluded from return timing |
+| `refund_above_paid` | Refund more than 10% above the amount paid | — | 30 of 1,551 (1.93%) | Refunds, CM1–CM3 | Capped at the price paid (D-058): refunds $1,577 lower, of which $679 on orders kept in money metrics |
 | `return_shipping_cost_null` | Return label cost missing | 2–3% | 28 of 1,655 (1.69%) | CM2, CM3 | CM2 is null (D-032) |
 | `return_handling_cost_null` | Return handling cost missing | 2–3% | 0 of 1,655 | CM2, CM3 | CM2 is null (D-032, D-050) |
+
+**Large quantities.** These quantities are errors. The data pointed to it, and Operations confirmed that
+the store does not sell wholesale ([SQ-1](stakeholder-questions.md)).
+
+| Sign | What the data shows |
+| --- | --- |
+| Gap in quantities | Lines have at most 5 units or at least 25, none has 6–24. Real wholesale demand would normally fill the gap |
+| Stock ledger | For all 265 of these lines with a sale movement, exactly 20 units were issued, whatever quantity was ordered |
+| Buyers | 261 valid orders come from 252 customers, so almost nobody repeats such an order |
+| Payments | Amounts match the order totals, so the error shows only in the quantity |
+
+The ledger does not give the true quantity either: 20 units on every line looks like a cap, so sold
+quantities are not corrected from it. Units and amounts of these orders are null in `fct_orders`, and the
+orders still count for retention (D-057). What they did to the metrics, as recorded
+([`bulk_orders_impact`](../dbt/analyses/bulk_orders_impact.sql)):
+
+| Valid orders | Orders | GMV | AOV | CM2 | CM2 per order | Orders with negative CM2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Regular | 11,569 | $906,681 | $78.04 | $194,935 | $17.68 | 14.0% |
+| Bulk | 261 (2.2%) | $406,356 (30.9%) | $1,507.72 | $115,883 (37.3%) | $471.07 | 8.1% |
+
+With them AOV was $109.59, 40% too high; without them it is $78.04. GMV here is for whole orders; the
+$391,190 above covers only the large lines.
+
+**Stock ledger.** Issued units differ from the order line on 265 of 21,443 lines (1.24%), all of them the
+large lines above. Stock was also issued for 313 lines that are duplicates by the order header.
+Inventory is out of scope (D-002).
 
 ### 4.3 Customers and subscriptions
 
@@ -126,19 +166,23 @@ The daily total does not show the outage; the missing hours have to be checked b
 | `channel_variant_spelling` | Several spellings of one channel | — | 664 of 5,738 (11.57%) | same | Mapped to one value (D-033) |
 | `utm_missing_paid_channel` | Paid signup without a campaign | ~15% | 559 of 3,748 (14.91%) | CPL by campaign | Kept as null |
 | `utm_variant_format` | Campaign name in a different format | ~5% | 195 of 3,393 (5.75%) | same | Lowercase, trimmed, `_` as separator |
-| `duplicate_subscription` | Same customer, product and start time | Rare | 0 of 902 | Active subscriptions, churn | Not needed |
+| `duplicate_subscription` | Same customer and product, started within 48 hours | Rare | 5 of 403 active or paused (1.24%) | Active subscriptions, churn | Open (O-020) |
+| `cancelled_before_start`, `cancelled_at_differs_from_event` | Cancellation date before the start and different from the event log | — | 8 of 499 (1.60%), the same number in both checks | Subscription lifetime, churn | Open (O-020) |
+| `subscription_order_after_cancel` | Subscription order after cancellation | — | 8 of 2,004 (0.40%), $314 GMV | Subscription revenue share | Kept: the order was paid |
+| `cancel_reason_variant` | Different spelling of a cancellation reason | — | 18 of 494 (3.64%) | Cancel reason breakdown | Normalized in staging |
 | `cancel_reason_missing` | Cancelled without a reason | — | 5 of 499 (1.00%) | Cancel reason breakdown | Kept as null |
 | `cancelled_at_missing` | Cancelled without a date | — | 0 of 499 | Subscription churn | Not needed |
 
 ## 5. Open items
 
+Questions already answered by the business: [stakeholder questions](stakeholder-questions.md).
+
 | Item | Next step |
 | --- | --- |
 | Customers with an invalid order date | Compare retention with and without them; find the cause in the store platform (D-051) |
-| Failed payments on valid orders | Measure their GMV; confirm with Finance whether the money was collected (O-016) |
 | 2026-12-14 | Compare orders by hour with other days (O-017) |
-| Checks marked "No rule yet" | Only `completed_not_delivered` and `delivery_25_days_or_more` have affected rows: decide the rule before delivery metrics are locked |
-| Refund amount: tax content and level | O-006, O-008 |
+| Checks marked "No rule yet" | `delivered_within_12_hours` and `delivery_25_days_or_more`: decide the rule before delivery metrics are locked |
+| Subscription conflicts | O-020 |
 | Missing costs may cluster by fulfillment center or period | Compare orders with and without CM2 before baselines are locked |
 | File exports and marketing workbook | Add sections after the first load |
 
@@ -149,6 +193,7 @@ From `dbt/`, after the Postgres load and `dbt build`:
 ```bash
 uv run dbt show --profiles-dir . --select postgres_data_quality --limit 100 --output json
 uv run dbt show --profiles-dir . --select order_items_dedup_impact --output json
+uv run dbt show --profiles-dir . --select bulk_orders_impact --output json
 ```
 
 Row counts, key duplicates, null shares and date ranges for every table: `make profile`.
@@ -157,6 +202,14 @@ Row counts, key duplicates, null shares and date ranges for every table: `make p
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-21 | 1.1 | CM2 restated after the refund cap (D-058) |
+| 2026-12-21 | 1.0 | Answers from Operations and Finance: bulk orders excluded from money metrics (D-057), refunds capped (D-058), failed payments confirmed (D-053) |
+| 2026-12-21 | 0.9 | Questions the data cannot answer moved to working assumptions, with the effect if wrong |
+| 2026-12-21 | 0.8 | Signs of quantity errors and regular vs bulk comparison (D-056); CM2 restated after D-055; tax rate check measured |
+| 2026-12-21 | 0.7 | Measured shares for the added checks; bulk orders (D-056), tax in refunds (D-055), subscription conflicts |
+| 2026-12-21 | 0.6 | Checks extended to quantities, tax, refunds, subscription dates, addresses and stock movements |
+| 2026-12-21 | 0.5 | Rule for failed payments (D-053) |
+| 2026-12-21 | 0.4 | GMV of orders with a failed payment; stable rule for future dates (D-052) |
 | 2026-12-21 | 0.3 | Rule for orders with an invalid date (D-051) |
 | 2026-12-21 | 0.2 | Measured shares for all Postgres checks; findings on order dates, failed payments and 2026-12-14 |
 | 2026-12-21 | 0.1 | Postgres section: deduplication error with measured impact, passed checks, list of source defects |
