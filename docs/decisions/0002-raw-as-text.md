@@ -10,6 +10,7 @@ one column into several (`created_at` and `created_at__v_text`).
 ## Decision
 - All business columns from file sources load as strings; date detection is disabled.
 - Google Sheets are read as cell values, not display text: the display depends on the sheet locale (D-060).
+- Each load replaces the previous version of a file; versions are not kept. A change history is planned for ad spend only (D-068).
 - Each row gets `_source_file`, `_source_row` and `_loaded_at`.
 - Typing, format parsing and deduplication happen in dbt staging.
 - Postgres loads with native types: its schema is already strict.

@@ -27,10 +27,14 @@ dev = [
 analysis = [
     "jupyterlab>=4",
     "pandas>=2.2",
-    "polars>=1.0",
     "matplotlib>=3.9",
+    "scipy>=1.13",
     "statsmodels>=0.14",
     "lifelines>=0.30",
+]
+modeling = [
+    {include-group = "analysis"},
+    "polars>=1.0",
     "scikit-learn>=1.5",
     "lightgbm>=4.5",
     "shap>=0.46",

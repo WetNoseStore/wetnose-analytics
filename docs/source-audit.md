@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.2 · 2026-12-22 |
+| Version | 1.3 · 2026-12-22 |
 | Owner | Daria Natakhina |
 | Phase | 1, framing and data ingestion |
 | Related documents | [Charter](charter.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) · [Data quality report](data-quality-report.md) · [ADRs](decisions/) |
@@ -142,7 +142,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | 30-day activation | `users.created_at`, first valid order | Full | Orders before signup: signup date moved (metrics §10) |
 | Repeat rate 90d / 180d, Time to 2nd order | `orders.user_id`, `created_at`, `status_id` | Full | Right-censoring for recent cohorts (KM handles it) |
 | Retention Mk, Revenue retention Mk | `orders`, `order_items`, discounts, refunds | Full | Inherits discount and refund issues (G-05, G-06) |
-| Survival S(t), Churned customer, Reactivation | `orders`, `subscriptions.status`, `subscription_events` | Partial | "No active subscription" at a past date must be rebuilt from `subscription_events`; `subscriptions` holds current state only (G-02) |
+| Survival S(t), Lapsed customer, Reactivation | `orders`, `subscriptions.status`, `subscription_events` | Partial | "No active subscription" at a past date must be rebuilt from `subscription_events`; `subscriptions` holds current state only (G-02) |
 | Active customer | as above | Partial | Same as above |
 | Dimension: acquisition channel | `users.acquisition_channel` → `channel_aliases` seed | Partial | 5.6% null → `unknown` |
 | Dimension: promo code, first-order type | `orders.promo_code_id`, `subscription_id` | Full | — |
@@ -235,6 +235,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | G-11 | 2026-12-14 partial day | Daily series | Flag, exclude from daily baselines | Analysis owner | D-038 |
 | G-12 | Short history for 12-month LTV and uneven channel start dates | LTV, channel comparisons | Model-based LTV for young cohorts; compare channels on matched cohort months | Analysis owner | Charter §12 |
 | G-13 | Review self-selection | Average review rating | Interpret trends and differences only | Analysis owner | — |
+| G-14 | Files and the marketing workbook keep no version history: a later correction replaces the old value | Spend, CAC | Change history of ad spend with the move to BigQuery | Analysis owner | D-068 |
 
 ## 8. Actions
 
@@ -248,11 +249,13 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | A-6 | One-off reconciliation of `int_orders__economics` CM2 with the source view `order_economics` | 2 | Open |
 | A-7 | [Data quality report](data-quality-report.md): every issue in §3 with its measured share and the rule applied | 2 | Done for all three sources (D-049) |
 | A-8 | Request from owners: scoped Storage credential, consent export, `shipped_at` | 1–2 | Open (O-010, O-012, O-013) |
+| A-9 | Snapshot of ad spend with the move to BigQuery | 2 | Planned (D-068) |
 
 ## Changelog
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-22 | 1.3 | File version history: gap G-14, action A-9 (D-068) |
 | 2026-12-22 | 1.2 | Staging for file exports and the workbook, recency tests (D-066) |
 | 2026-12-22 | 1.1 | Measured volumes for all sources; Google Sheets is the source of ad spend (D-064) |
 | 2026-12-19 | 1.0 | Initial version |

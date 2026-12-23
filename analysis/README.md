@@ -7,6 +7,12 @@ action and what it is worth. Notebooks 01–12 read only from `marts`.
 workbook, before the remaining marts. It reads `staging`, `fct_orders` and `dim_customers`, never raw. Each section goes
 question → chart → finding → next step; the last section lists 5–7 hypotheses for the notebooks below.
 
+```bash
+uv run --group analysis jupyter nbconvert --to notebook --execute --inplace analysis/00_eda.ipynb
+```
+
+The `analysis` group is enough for the EDA. Notebooks with models (LTV, MMM, segmentation, churn risk) run with `--group modeling`, which includes `analysis` (D-069). Saved outputs hold aggregates only.
+
 | Notebook | Task | Charter question |
 | --- | --- | --- |
 | `00_eda.ipynb` | Exploratory analysis: trends and seasonality, order value and purchase intervals, unprofitable orders, channels, open data questions | All |

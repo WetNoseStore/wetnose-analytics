@@ -60,6 +60,12 @@ joined as (
         orders.delivered_at,
         {{ days_between('orders.order_date', 'orders.delivered_date') }} as delivery_days,
         orders.delivered_date > orders.estimated_delivery_date as is_late,
+        -- the order was late, but its delivery time is not confirmed: left out of delivery days only (D-074)
+        coalesce(
+            {{ days_between('orders.order_date', 'orders.delivered_date') }}
+            >= {{ var('long_delivery_min_days') }},
+            false
+        ) as has_unverified_delivery_days,
 
         amounts.gmv_usd,
         amounts.discount_usd,

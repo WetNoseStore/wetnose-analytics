@@ -131,6 +131,18 @@ models:
       - name: is_base
         description: True for USD.
 
+  - name: stg_postgres__warehouses
+    description: Fulfillment center reference. One row per fulfillment center.
+    columns:
+      - name: warehouse_id
+        description: Fulfillment center key.
+        data_tests: [unique, not_null]
+      - name: warehouse_code
+        description: Short code (`NJ-EAST`, `TX-CENTRAL`, `NV-WEST`).
+        data_tests: [unique, not_null]
+      - name: warehouse_state
+        description: Two-letter state code.
+
   - name: stg_postgres__promo_codes
     description: Promo code reference. One row per promo code.
     columns:

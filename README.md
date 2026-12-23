@@ -2,12 +2,21 @@
 
 **Why a New York online pet supply store keeps growing without getting anywhere, and what to do about it.**
 
-Repeat orders drop sharply 4–6 months after the first purchase, CAC is rising, revenue has plateaued
-and profit is declining. The project builds analytics from scratch, from raw data in three sources
+Repeat orders drop sharply 4–6 months after the first purchase, each new customer costs more, and revenue
+grows while profit declines. The project builds analytics from scratch, from raw data in three sources
 to recommendations for leadership with the impact estimated in dollars.
 
-> Status: Phase 0 complete (charter, metrics dictionary, decision log, source audit). All three sources
-> load into raw; staging for all of them, order economics and core marts are in place. Key findings will appear here as the analysis progresses.
+> Status: Phase 2. All three sources load into raw; staging, order economics, core marts and the exploratory analysis are ready.
+> Next: remaining marts and metric baselines.
+
+## First findings
+From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
+
+- **Growth without profit.** August–October 2026 against 2025: net revenue +26%, marketing spend +59%, CM3 −34%.
+- **Retention breaks in months 4–6.** 23.4% of a cohort orders in month 3 and 15.6% in month 6. Customers who never subscribed make up 72% of the drop.
+- **Late deliveries sit in one fulfillment center.** TX-CENTRAL is late on 36.4% of deliveries, the other two on 8–9%.
+- **14% of orders lose money.** Refunded orders carry 89% of that loss.
+- **Paid channels do not recover CAC in 180 days.** CM2 / CAC: Google 0.90, Instagram 0.58, TikTok 0.18.
 
 ## Project questions
 1. Where and for whom does retention fail in months 4–6?

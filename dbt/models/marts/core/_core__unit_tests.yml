@@ -45,11 +45,34 @@ unit_tests:
         - {order_id: 5, has_invalid_date: true, order_number: null, is_first_order: false, gmv_usd: 50, has_failed_payment: false}
         - {order_id: 6, has_invalid_date: false, order_number: 3, is_first_order: false, gmv_usd: null, has_failed_payment: false}
 
+  - name: test_fct_orders_unverified_delivery_days
+    description: Late orders delivered in 24 and 25 days. Both stay late, only the second has unverified delivery days.
+    model: fct_orders
+    given:
+      - input: ref('stg_postgres__orders')
+        rows:
+          - {order_id: 1, ordered_at: '2025-09-01 12:00:00+00', order_date: '2025-09-01', delivered_date: '2025-09-25', estimated_delivery_date: '2025-09-04'}
+          - {order_id: 2, ordered_at: '2025-09-01 12:00:00+00', order_date: '2025-09-01', delivered_date: '2025-09-26', estimated_delivery_date: '2025-09-04'}
+      - input: ref('snp_postgres__orders')
+        rows: []
+      - input: ref('int_orders__economics')
+        rows:
+          - {order_id: 1, is_valid_order: true, is_bulk_order: false}
+          - {order_id: 2, is_valid_order: true, is_bulk_order: false}
+      - input: ref('stg_postgres__promo_codes')
+        rows: []
+      - input: ref('stg_postgres__payments')
+        rows: []
+    expect:
+      rows:
+        - {order_id: 1, delivery_days: 24, is_late: true, has_unverified_delivery_days: false}
+        - {order_id: 2, delivery_days: 25, is_late: true, has_unverified_delivery_days: true}
+
   - name: test_dim_customers_invalid_order_dates
     description: >
       Customer 100 has an order before launch, one regular order and one in the future: dates come from
       the regular order, revenue from all three. Customer 101 has only an order in the future: a
-      customer without a cohort, not active and not churned. Customer 102 has only a bulk order: a cohort,
+      customer without a cohort, not active and not lapsed. Customer 102 has only a bulk order: a cohort,
       but no lifetime revenue.
     model: dim_customers
     given:

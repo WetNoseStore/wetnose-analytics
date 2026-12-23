@@ -7751,18 +7751,10 @@ dependencies = [
 analysis = [
     { name = "jupyterlab" },
     { name = "lifelines" },
-    { name = "lightgbm" },
     { name = "matplotlib" },
     { name = "pandas" },
-    { name = "polars" },
-    { name = "pymc-marketing", version = "0.19.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "pymc-marketing", version = "1.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "shap", version = "0.51.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "shap", version = "0.54.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy" },
     { name = "statsmodels" },
-    { name = "ydata-profiling" },
 ]
 dbt = [
     { name = "dbt-bigquery" },
@@ -7774,6 +7766,23 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
     { name = "sqlfluff" },
+]
+modeling = [
+    { name = "jupyterlab" },
+    { name = "lifelines" },
+    { name = "lightgbm" },
+    { name = "matplotlib" },
+    { name = "pandas" },
+    { name = "polars" },
+    { name = "pymc-marketing", version = "0.19.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "pymc-marketing", version = "1.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy" },
+    { name = "shap", version = "0.51.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "shap", version = "0.54.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "statsmodels" },
+    { name = "ydata-profiling" },
 ]
 
 [package.metadata]
@@ -7789,15 +7798,10 @@ requires-dist = [
 analysis = [
     { name = "jupyterlab", specifier = ">=4" },
     { name = "lifelines", specifier = ">=0.30" },
-    { name = "lightgbm", specifier = ">=4.5" },
     { name = "matplotlib", specifier = ">=3.9" },
     { name = "pandas", specifier = ">=2.2" },
-    { name = "polars", specifier = ">=1.0" },
-    { name = "pymc-marketing", specifier = ">=0.10" },
-    { name = "scikit-learn", specifier = ">=1.5" },
-    { name = "shap", specifier = ">=0.46" },
+    { name = "scipy", specifier = ">=1.13" },
     { name = "statsmodels", specifier = ">=0.14" },
-    { name = "ydata-profiling", specifier = ">=4.10" },
 ]
 dbt = [
     { name = "dbt-bigquery", specifier = ">=1.10" },
@@ -7809,6 +7813,20 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "sqlfluff", specifier = ">=3.3" },
+]
+modeling = [
+    { name = "jupyterlab", specifier = ">=4" },
+    { name = "lifelines", specifier = ">=0.30" },
+    { name = "lightgbm", specifier = ">=4.5" },
+    { name = "matplotlib", specifier = ">=3.9" },
+    { name = "pandas", specifier = ">=2.2" },
+    { name = "polars", specifier = ">=1.0" },
+    { name = "pymc-marketing", specifier = ">=0.10" },
+    { name = "scikit-learn", specifier = ">=1.5" },
+    { name = "scipy", specifier = ">=1.13" },
+    { name = "shap", specifier = ">=0.46" },
+    { name = "statsmodels", specifier = ">=0.14" },
+    { name = "ydata-profiling", specifier = ">=4.10" },
 ]
 
 [[package]]

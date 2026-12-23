@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.0 · 2026-12-19 |
+| Version | 1.2 · 2026-12-23 |
 | Analysis owner | Daria Natakhina, Senior Data Analyst |
 | Sponsor | CEO, WetNose |
 | Status | Approved, Phase 0 |
@@ -11,7 +11,7 @@
 ## 1. Executive summary
 
 WetNose is growing without getting anywhere. New customers cost more and more to acquire, and most
-of them stop ordering 4–6 months after their first purchase. Revenue has plateaued and profit is
+of them stop ordering 4–6 months after their first purchase. Revenue is growing, but profit is
 declining. This project identifies **which customers churn, why, and what it costs**, and recommends
 the three actions with the largest impact on contribution margin after marketing (CM3), each with a
 plan to validate it.
@@ -31,7 +31,7 @@ There is no single customer view, no order-level unit economics, and no cohort r
 
 > Repeat orders drop sharply 4–6 months after the first purchase. At the same time, CAC is rising
 > as paid media gets more expensive. The company is spending more and more just to replace churned
-> customers: revenue is flat and profit is shrinking.
+> customers: revenue grows while profit shrinks.
 
 **Why now.** In subscription-driven e-commerce for everyday consumables, profit comes from repeat
 orders: once CAC and the welcome discount are factored in, the first order is usually unprofitable.
@@ -170,7 +170,7 @@ Owners, access, grain, keys, known quality issues, PII and metric coverage per t
 
 - Shipping, packaging, and payment processing costs come from order fields; orders with missing costs are flagged in the data quality report and excluded from margin metrics.
 - Acquisition attribution: signup channel (`acquisition_channel`) and `utm_campaign`, last touch. Multi-touch attribution is out of scope, except MMM as a cross-check.
-- Active customer: a valid order in the last 90 days or an active/paused subscription; churned after 120 days without an order (provisional, D-017).
+- Active customer: a valid order in the last 90 days or an active/paused subscription; lapsed after 120 days without an order and no active subscription (D-073).
 - About 18 months of history: cohorts older than 12 months are small, so conclusions about them carry wide intervals.
 - Zero infrastructure budget: BigQuery free tier, GitHub Actions, open-source tooling.
 
@@ -200,3 +200,5 @@ Changes to scope, objectives, and timeline are recorded in this document (log be
 | Date | Version | Change |
 | --- | --- | --- |
 | 2026-12-19 | 1.0 | Initial version |
+| 2026-12-22 | 1.1 | Problem statement corrected after the EDA: revenue is not flat, it grew 26% year over year in August–October 2026 while CM3 fell 34% |
+| 2026-12-23 | 1.2 | Churned customer replaced with lapsed customer, 120 days confirmed (D-073) |

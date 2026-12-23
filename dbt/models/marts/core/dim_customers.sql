@@ -105,8 +105,8 @@ select
     case
         when
             is_customer
-            and days_since_last_order > {{ var('churn_window_days') }}
+            and days_since_last_order > {{ var('lapsed_window_days') }}
             and not has_active_subscription
             then last_order_date
-    end as churned_at
+    end as lapsed_at
 from joined

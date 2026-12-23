@@ -14,11 +14,13 @@ clean-targets: ["target", "dbt_packages"]
 vars:
   reporting_timezone: America/New_York
   store_launch_date: "2025-06-01"
-  # provisional thresholds, D-017
+  # activity thresholds (D-073)
   active_window_days: 90
-  churn_window_days: 120
+  lapsed_window_days: 120
   # lines hold up to 5 units or at least 25, nothing in between (D-057)
   bulk_line_min_units: 25
+  # deliveries take up to 17 days or at least 25, nothing in between (D-074)
+  long_delivery_min_days: 25
 
 # Layers: staging (1:1 with sources: rename, cast, deduplicate) -> intermediate (business logic) -> marts (facts and dimensions).
 models:

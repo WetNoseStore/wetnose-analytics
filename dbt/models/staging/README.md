@@ -8,7 +8,7 @@ The only join is to lookup seeds that normalize values (e.g. `channel_aliases` i
 
 | Source | Models |
 | --- | --- |
-| `postgres` | `orders`, `order_items`, `order_statuses`, `currencies`, `promo_codes`, `products`, `users`, `payments`, `returns`, `subscriptions` |
+| `postgres` | `orders`, `order_items`, `order_statuses`, `currencies`, `promo_codes`, `warehouses`, `products`, `users`, `payments`, `returns`, `subscriptions` |
 | `storage` | `support_tickets`, `reviews`, `crm_events` |
 | `sheets` | `channels`, `daily_spend`, `campaign_events` |
 

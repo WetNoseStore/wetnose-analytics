@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.10 · 2026-12-22 |
+| Version | 1.12 · 2026-12-23 |
 | Owner | Daria Natakhina |
 | Related documents | [Charter](charter.md) · [Source audit](source-audit.md) · [ADRs](decisions/) |
 
@@ -132,14 +132,15 @@ predicted CM3 impact. Metrics that are not in the tree do not go into reports.
 | Time to 2nd order | Median days from first to second order | Kaplan–Meier median (accounts for customers who have not returned yet) | as above | notebook 01 |
 | Retention Mk | Share of a cohort with at least one valid order in month k after the first (M0 = first-order month) | cohort customers with an order in Mk / cohort size | cohort × k | `mart_cohort_retention` |
 | Revenue retention Mk | Cohort revenue in Mk relative to M0 | cohort net revenue in Mk / cohort net revenue in M0 | cohort × k | `mart_cohort_retention` |
-| Survival S(t) | Probability that a customer is still active (not churned) t days after the first order | Kaplan–Meier estimate, event = churn | first-order type, channel, fulfillment center | notebooks 01–02 |
+| Survival S(t) | Probability that a customer is still active (not lapsed) t days after the first order | Kaplan–Meier estimate, event = lapse | first-order type, channel, fulfillment center | notebooks 01–02 |
 | Active customer | A customer with a valid order in the last 90 days, or with an active or paused subscription | | | `dim_customers.is_active` |
-| Churned customer | A customer with no valid order for 120 days and no active subscription. Churn date = last order date | | | `dim_customers.churned_at` |
-| Reactivation | An order from a customer previously classified as churned | | return channel, CRM touch | `fct_orders` |
+| Lapsed customer | A customer with no valid order for 120 days and no active subscription: the trigger for win-back, not a lost customer. Lapse date = last order date | | | `dim_customers.lapsed_at` |
+| Reactivation | An order from a customer previously classified as lapsed | | return channel, CRM touch | `fct_orders` |
 
-Why 120 days: the threshold should not flag customers who simply buy infrequently. It is validated in
-Phase 2 against the distribution of inter-purchase intervals (threshold ≈ 90th percentile) and
-recorded in an ADR.
+Why 120 days: without a subscription, 34% of customers silent for 120 days still order within the next 180 days, and the return curve
+has no break, so no threshold separates lost customers. 120 days leaves time to act; p90 of the intervals (259 days) would leave most
+cohorts without a result. Retention is therefore judged by Retention Mk and repeat rate, not by the number of lapsed customers
+([EDA](../analysis/00_eda.ipynb), D-073).
 
 ## 4. Revenue and unit economics
 
@@ -212,7 +213,7 @@ direct, and offline_store have no CAC and are compared on LTV only.
 | --- | --- | --- | --- |
 | On-time rate | Share of orders delivered on time | delivered without delay / delivered | `fct_orders` |
 | Late rate | Share of late deliveries | 1 − on-time rate; always reported by fulfillment center and month | `fct_orders` |
-| Delivery days | Days from order to delivery | median and p90 | `fct_orders` |
+| Delivery days | Days from order to delivery, without deliveries of 25 days or more: they count as late, but their time is not confirmed (D-074) | median and p90 where not `has_unverified_delivery_days` | `fct_orders` |
 | Cancellation rate | Share of orders cancelled, split into pre-shipment and in-transit (see edge cases); reported by order creation month | cancellations / all orders created | `fct_orders` |
 | Return rate | Share of orders with a return, and share of units returned | | `fct_orders` |
 | Return costs | Refunds plus return logistics | Σ refund + return shipping + handling | `fct_orders` |
@@ -274,3 +275,5 @@ Decisions are based on incremental lift only.
 | 2026-12-22 | 1.8 | Automated opens: 45 seconds instead of 10 (D-059); support cost per order with missing costs (D-061) |
 | 2026-12-22 | 1.9 | Spend cleaning rules (D-064) |
 | 2026-12-22 | 1.10 | CRM events deduplicated on `event_id` only (D-061) |
+| 2026-12-23 | 1.11 | Churned customer renamed to lapsed customer, 120 days confirmed (D-073) |
+| 2026-12-23 | 1.12 | Deliveries of 25 days or more stay in the late rate and leave delivery days (D-074) |

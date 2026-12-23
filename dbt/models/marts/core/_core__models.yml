@@ -73,6 +73,9 @@ models:
         description: Delivery time, UTC.
       - name: delivery_days
         description: Calendar days from order to delivery, New York dates.
+      - name: has_unverified_delivery_days
+        description: True for deliveries of 25 days or more; excluded from delivery days, kept in the late rate (D-074).
+        data_tests: [not_null]
       - name: is_late
         description: Delivered after the promised date; null until delivered.
       - name: gmv_usd
@@ -116,9 +119,9 @@ models:
 
   - name: dim_customers
     description: >
-      One row per signup, with first-order attributes, lifetime value, activity and churn status.
+      One row per signup, with first-order attributes, lifetime value, activity and lapsed status.
       `is_customer` marks signups with at least one valid order. Activity windows come from
-      `var('active_window_days')` and `var('churn_window_days')` (provisional, D-017).
+      `var('active_window_days')` and `var('lapsed_window_days')` (D-073).
     columns:
       - name: customer_id
         description: '{{ doc("col_customer_id") }}'
@@ -179,5 +182,5 @@ models:
         description: First valid order within 30 days of signup.
       - name: is_active
         description: Valid order within the active window, or an active or paused subscription.
-      - name: churned_at
-        description: Last order date for customers past the churn window without an active subscription; null otherwise.
+      - name: lapsed_at
+        description: Last order date for customers past the lapsed window without an active subscription; null otherwise. About a third still return.

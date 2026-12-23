@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.4 · 2026-12-22 |
+| Version | 1.7 · 2026-12-23 |
 | Owner | Daria Natakhina |
 | Phase | 2, data quality and modeling |
 | Scope | Store database (Postgres), 18 tables, full load of 2026-12-21; support tickets, reviews, CRM events and the marketing workbook, load of 2026-12-22 |
@@ -18,7 +18,7 @@ about it. **Measured** values come from the loads above. **Estimate** is the exp
 | --- | --- | --- | --- |
 | 1 | Valid order lines were removed as duplicates by the project's own deduplication rule | GMV understated by $95,367 (7.3%), CM2 by $51,021 (16.4%) | Fixed (D-041) |
 | 2 | Order lines and order headers agree after the fix | 0 mismatches in 12,806 orders | Verified |
-| 3 | Valid orders without CM2 because a cost is missing | 557 orders (4.71%), $76,708 of GMV (5.8%) | Excluded from margin metrics (D-032); clustering not checked yet |
+| 3 | Valid orders without CM2 because a cost is missing | 557 orders (4.71%), $76,708 of GMV (5.8%) | Excluded from margin metrics (D-032); no cluster by fulfillment center or month |
 | 4 | Discounts below zero or above merchandise value | 313 orders (2.44%), $32,465 of GMV (2.5%) | Recalculated from the promo code (D-035) |
 | 5 | Orders dated before the 2025-06-01 launch or in the future | 149 and 23 orders, $15,738 of GMV (1.2%) | Flagged; kept in totals, excluded from cohorts and activity (D-051) |
 | 6 | Valid orders with a failed payment | 110 orders (0.93%), $12,176 of GMV (0.9%) | Kept in revenue: Finance confirmed the money was collected (D-053) |
@@ -88,9 +88,9 @@ Checks overlap, so GMV must not be added up across rows. A dash means the source
 | `cost_field_null` | Shipping, pick-and-pack or payment cost missing | 2–3% per field | 534 of 11,830 (4.51%), $72,689 GMV | CM2, CM3 | CM2 is null, order excluded from margin metrics (D-032) |
 | `cm2_not_computable` | Valid orders without CM2 for any reason | — | 557 of 11,830 (4.71%), $76,708 GMV | CM2, CM3, LTV | Excluded, share reported here |
 | `delivered_status_conflict`, `completed_not_delivered` | Delivery date contradicts the order status | ~2.5% of orders, all status conflicts | 0 of 11,667; 40 of 11,707 (0.34%), $2,942 GMV | On-time rate, delivery days | All 40 are returned orders; no delivery date, so excluded from delivery metrics |
-| `delivered_within_12_hours` | Delivered within 12 hours of the order | — | 37 of 11,667 (0.32%), $9,430 GMV | Delivery days | No rule yet |
+| `delivered_within_12_hours` | Delivered within 12 hours of the order | — | 37 of 11,667 (0.32%), $9,430 GMV | Delivery days | Kept: no effect on the median or the late rate |
 | `delivered_before_order` | Delivered earlier than ordered | — | 0 of 11,667 | Delivery days | Not needed |
-| `delivery_25_days_or_more` | Delivery took 25 days or longer | ~2% | 253 of 11,667 (2.17%), $27,308 GMV | Delivery days | No rule yet; use medians and percentiles |
+| `delivery_25_days_or_more` | Delivery took 25 days or longer | ~2% | 253 of 11,667 (2.17%), $27,308 GMV | Delivery days | Kept in the late rate, excluded from delivery days (D-074) |
 | `future_order` | Order dated in the future | — | 23 of 12,806 (0.18%), $2,313 GMV | Active customers, daily series | Flagged, excluded from cohorts and activity (D-051) |
 | `order_before_launch` | Order dated before 2025-06-01 | — | 149 of 12,806 (1.16%), $13,425 GMV | Cohorts, retention | Flagged, excluded from cohorts and activity (D-051) |
 | `order_before_signup` | First order earlier than signup | — | 62 of 12,806 (0.48%), $6,323 GMV; 9 of them on an earlier calendar date | 30-day activation | Signup date moved to the first order date and flagged |
@@ -99,7 +99,7 @@ Checks overlap, so GMV must not be added up across rows. A dash means the source
 | `city_variant_format` | City with extra spaces or in one case | ~6% | 690 of 12,806 orders (5.39%); 363 of 7,120 addresses (5.10%) | City breakdowns | Not used in models |
 | `state_null` | Shipping state missing | Occasional | 497 of 12,806 (3.88%), $56,748 GMV | Region breakdowns | Kept as null |
 | `warehouse_null` | Fulfillment center missing | — | 0 of 12,806 | Fulfillment center breakdowns | Not needed |
-| `partial_day_2026_12_14` | About 6.5 overnight hours missing after an outage | One day | 28 of 12,806 (0.22%), $1,619 GMV | Daily series | Not imputed; day excluded from daily baselines (D-038), under review (O-017) |
+| `partial_day_2026_12_14` | About 6.5 overnight hours missing after an outage | One day | 28 of 12,806 (0.22%), $1,619 GMV | Daily series | Not imputed; day excluded from daily baselines (D-038, D-070) |
 
 **Dates before launch.** The earliest order is dated 2017-01-22, while stock movements and purchase
 orders start in June 2025, and all 149 orders have a fulfillment center. This points to wrong dates
@@ -109,10 +109,22 @@ customers for sensitivity checks.
 
 **Dates in the future.** An order counts as future-dated if its date is later than the first snapshot
 that contains it. The build time alone is not enough: on the same data the count fell from 23 to 22
-within half an hour, when the date of one order passed (D-052). Signups still have this problem (O-018).
+within half an hour, when the date of one order passed (D-052). For signups the effect is negligible (D-071).
+
+**Deliveries of 25 days or more.** 253 deliveries took 25–46 days, none took 18–24. Customers confirm the delay, but not its length
+([`long_deliveries_check`](../dbt/analyses/long_deliveries_check.sql)):
+
+| Deliveries | Orders | With a late-delivery ticket | From TX-CENTRAL | Returns before the recorded delivery | Reviews before it |
+| --- | --- | --- | --- | --- | --- |
+| On time | 10,219 | 0.0% | 10.0% | 8 of 451 | 3 of 882 |
+| Late, under 25 days | 1,195 | 78.8% | 45.9% | 9 of 538 | 0 of 198 |
+| 25 days or more | 253 | 90.9% | 14.2% | 2 of 49 | 0 of 29 |
+
+Tickets arrive 3.4 days after the order on average in both late groups, so they do not show when the parcel came. These orders count as late
+(late rate 12.4%); their delivery time is left out of delivery days (D-074).
 
 **2026-12-14.** 28 orders were recorded that day, against an average of about 22 per day since launch.
-The daily total does not show the outage; the missing hours have to be checked by hour (O-017).
+The daily total does not show the outage. Against the previous eight Mondays (37 on average) the day is 24% lower, so it stays excluded (D-070).
 
 ### 4.2 Lines, payments and returns
 
@@ -170,8 +182,8 @@ Inventory is out of scope (D-002).
 | `channel_variant_spelling` | Several spellings of one channel | — | 664 of 5,738 (11.57%) | same | Mapped to one value (D-033) |
 | `utm_missing_paid_channel` | Paid signup without a campaign | ~15% | 559 of 3,748 (14.91%) | CPL by campaign | Kept as null |
 | `utm_variant_format` | Campaign name in a different format | ~5% | 195 of 3,393 (5.75%) | same | Lowercase, trimmed, `_` as separator |
-| `duplicate_subscription` | Same customer and product, started within 48 hours | Rare | 5 of 403 active or paused (1.24%) | Active subscriptions, churn | Open (O-020) |
-| `cancelled_before_start`, `cancelled_at_differs_from_event` | Cancellation date before the start and different from the event log | — | 8 of 499 (1.60%), the same number in both checks | Subscription lifetime, churn | Open (O-020) |
+| `duplicate_subscription` | Same customer and product, started within 48 hours | Rare | 5 of 403 active or paused (1.24%) | Active subscriptions, churn | Earliest copy kept (D-072), applied with the subscription model |
+| `cancelled_before_start`, `cancelled_at_differs_from_event` | Cancellation date before the start and different from the event log | — | 8 of 499 (1.60%), the same number in both checks | Subscription lifetime, churn | Date taken from `subscription_events` (D-072), applied with the subscription model |
 | `subscription_order_after_cancel` | Subscription order after cancellation | — | 8 of 2,004 (0.40%), $314 GMV | Subscription revenue share | Kept: the order was paid |
 | `cancel_reason_variant` | Different spelling of a cancellation reason | — | 18 of 494 (3.64%) | Cancel reason breakdown | Normalized in staging |
 | `cancel_reason_missing` | Cancelled without a reason | — | 5 of 499 (1.00%) | Cancel reason breakdown | Kept as null |
@@ -266,7 +278,24 @@ estimates for these checks. Amounts are recorded spend.
 | `clicks_above_impressions`, `campaign_without_signups` | More clicks than impressions; campaign without any signup | 0 of 4,469 each | — | Not needed |
 
 **Effect on CAC.** Duplicates and outliers raise recorded spend, missing and negative amounts lower it.
-88 rows (1.6%) have no usable amount. The net effect on total spend is measured when the spend model is built.
+88 rows (1.6%) have no usable amount. After staging
+the total falls from $125,387 to $120,684 (−$4,703, 3.8%): outliers −$3,826, duplicates −$914, negative amounts
++$37. This is a lower bound: the 88 amounts are null until the spend model fills them in.
+
+### 4.8 Cleaning result
+
+Source against staging models, load of 2026-12-22
+([`staging_reconciliation`](../dbt/analyses/staging_reconciliation.sql)). Removed rows are duplicates only and
+match the checks above.
+
+| Table | Source rows | Staging rows | Removed | Amount before | Amount after |
+| --- | --- | --- | --- | --- | --- |
+| `support_tickets` | 2,870 | 2,791 | 79 | $13,928 agent cost | $12,821 |
+| `reviews` | 1,177 | 1,150 | 27 | — | — |
+| `crm_events` | 213,134 | 211,057 | 2,077 | — | — |
+| `daily_spend` | 5,482 | 5,441 | 41 | $125,387 spend | $120,684 |
+| `campaign_events` | 84 | 84 | 0 | — | — |
+| `channels` | 6 | 6 | 0 | — | — |
 
 ## 5. Open items
 
@@ -275,11 +304,8 @@ Questions already answered by the business: [stakeholder questions](stakeholder-
 | Item | Next step |
 | --- | --- |
 | Customers with an invalid order date | Compare retention with and without them; find the cause in the store platform (D-051) |
-| 2026-12-14 | Compare orders by hour with other days (O-017) |
-| Checks marked "No rule yet" | `delivered_within_12_hours` and `delivery_25_days_or_more`: decide the rule before delivery metrics are locked |
-| Subscription conflicts | O-020 |
-| Missing costs may cluster by fulfillment center or period | Compare orders with and without CM2 before baselines are locked |
-| Cleaned ad spend | Total before and after staging: [`staging_reconciliation`](../dbt/analyses/staging_reconciliation.sql); after filling in missing amounts: with the spend model |
+| Subscription conflicts | Apply D-072 in the subscription model |
+| Cleaned ad spend | Total after filling in the 88 missing amounts: with the spend model (D-064) |
 
 ## 6. Reproduce
 
@@ -301,6 +327,9 @@ Row counts, key duplicates, null shares and date ranges for every table: `make p
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-23 | 1.7 | Rule for deliveries of 25 days or more (D-074) |
+| 2026-12-22 | 1.6 | Open items checked in the EDA: missing costs, 2026-12-14, future signups, repeated subscriptions (D-070–D-072); long deliveries (O-021) |
+| 2026-12-22 | 1.5 | Cleaning result: rows and amounts before and after staging |
 | 2026-12-22 | 1.4 | Cleaning of file exports and the workbook applied in staging; links to orders resolved in the marts (D-065) |
 | 2026-12-22 | 1.3 | Marketing workbook: measured shares and spend rules (D-064) |
 | 2026-12-22 | 1.2 | Support tickets, reviews and CRM events; automated opens (D-059); Google Sheets amounts (D-060) |
