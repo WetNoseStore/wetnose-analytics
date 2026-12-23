@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.12 · 2026-12-23 |
+| Version | 1.13 · 2026-12-23 |
 | Owner | Daria Natakhina |
 | Related documents | [Charter](charter.md) · [Source audit](source-audit.md) · [ADRs](decisions/) |
 
@@ -174,7 +174,7 @@ Gross merchandise value     = Σ (order_items.unit_price × quantity)
 | CM2 % | Order margin rate | CM2 / net revenue | `fct_orders` |
 | Unprofitable order share | Orders with CM2 < 0 | count(CM2 < 0) / valid orders with CM2 | `fct_orders` |
 | Cost of cancelled orders | Costs of `cancelled` orders cancelled in transit (zero revenue, costs remain) | Σ (shipping_cost + fulfillment_cost + payment_fee) | `fct_orders` |
-| CM3 | Margin after marketing, the North Star | Σ CM2 − marketing spend for the period | `mart_channel_unit_economics` |
+| CM3 | Margin after marketing, the North Star. Reported as recorded and adjusted, always with the share of valid orders that have CM2 (D-076) | recorded: Σ CM2 − marketing spend for the period; adjusted: valid orders without CM2 count at the month's average CM2 | `mart_channel_unit_economics` |
 | Customer CM2 | Cumulative CM2 of a customer since the first order | Σ CM2 of the customer's orders | `dim_customers` |
 
 ## 5. Marketing and payback
@@ -277,3 +277,4 @@ Decisions are based on incremental lift only.
 | 2026-12-22 | 1.10 | CRM events deduplicated on `event_id` only (D-061) |
 | 2026-12-23 | 1.11 | Churned customer renamed to lapsed customer, 120 days confirmed (D-073) |
 | 2026-12-23 | 1.12 | Deliveries of 25 days or more stay in the late rate and leave delivery days (D-074) |
+| 2026-12-23 | 1.13 | CM3 reported as recorded and adjusted for orders without CM2 (D-076) |

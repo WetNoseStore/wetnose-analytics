@@ -2,16 +2,16 @@
 
 | | |
 | --- | --- |
-| Version | 1.2 · 2026-12-23 |
+| Version | 1.4 · 2026-12-23 |
 | Analysis owner | Daria Natakhina, Senior Data Analyst |
 | Sponsor | CEO, WetNose |
-| Status | Approved, Phase 0 |
+| Status | Approved, Phase 2 in progress |
 | Timeline | 12 weeks, through 2027-03-12 |
 
 ## 1. Executive summary
 
-WetNose is growing without getting anywhere. New customers cost more and more to acquire, and most
-of them stop ordering 4–6 months after their first purchase. Revenue is growing, but profit is
+WetNose is growing without getting anywhere. New customers cost more and more to acquire, and repeat
+orders fall 4–6 months after the first purchase. Revenue is growing, but profit is
 declining. This project identifies **which customers churn, why, and what it costs**, and recommends
 the three actions with the largest impact on contribution margin after marketing (CM3), each with a
 plan to validate it.
@@ -29,9 +29,9 @@ There is no single customer view, no order-level unit economics, and no cohort r
 
 ## 3. Problem statement
 
-> Repeat orders drop sharply 4–6 months after the first purchase. At the same time, CAC is rising
-> as paid media gets more expensive. The company is spending more and more just to replace churned
-> customers: revenue grows while profit shrinks.
+> Repeat orders drop sharply 4–6 months after the first purchase. At the same time, each new customer
+> costs more: $51 of marketing in August–November 2026 against $32 a year earlier. The company is spending
+> more and more just to replace churned customers: revenue grows while profit shrinks.
 
 **Why now.** In subscription-driven e-commerce for everyday consumables, profit comes from repeat
 orders: once CAC and the welcome discount are factored in, the first order is usually unprofitable.
@@ -57,7 +57,7 @@ finding:
 
 | # | Objective | Definition of done |
 | --- | --- | --- |
-| O1 | Pinpoint the retention drop | Identify the segments (channel, promo, subscription, fulfillment center, region) that account for at least 70% of excess churn in months 4–6 |
+| O1 | Pinpoint the retention drop | Identify the segments (channel, promo, subscription, fulfillment center, region) that account for at least 70% of excess churn in months 4–6, with their share of customers (D-077) |
 | O2 | Identify churn drivers | Quantify each driver's effect size with a confidence interval and test whether it is causal or merely correlated |
 | O3 | Re-evaluate acquisition payback | LTV:CAC and payback period by channel based on actual revenue from the database, with the gap versus platform-reported figures in % |
 | O4 | Expose unit economics | CM1–CM3 per order and per customer, a profile of unprofitable orders, and the contribution of each cost line |
@@ -65,7 +65,8 @@ finding:
 | O6 | Make the analysis reproducible | `make elt && make dbt` rebuilds the pipeline from scratch, tests pass, every metric has a single definition |
 
 **Business targets** used to evaluate recommendations (to be refined after Phase 2):
-+5 pp retention at M6, 12-month LTV:CAC of at least 3 in every paid channel, positive monthly CM3.
++5 pp retention at M6, 12-month LTV:CAC of at least 3 in every paid channel, monthly CM3 at a target amount in dollars (D-078).
+The amount is set with the baselines, together with a review of the LTV:CAC target (O-022).
 
 ## 5. Key questions and hypotheses
 
@@ -202,3 +203,5 @@ Changes to scope, objectives, and timeline are recorded in this document (log be
 | 2026-12-19 | 1.0 | Initial version |
 | 2026-12-22 | 1.1 | Problem statement corrected after the EDA: revenue is not flat, it grew 28% year over year in August–November 2026 while CM3 fell 63% (34% without November) |
 | 2026-12-23 | 1.2 | Churned customer replaced with lapsed customer, 120 days confirmed (D-073) |
+| 2026-12-23 | 1.3 | Problem statement: marketing per new customer instead of rising media prices, which the EDA does not confirm within channels; share of a drop reported with the share of customers (D-077); business targets up for revision (O-022) |
+| 2026-12-23 | 1.4 | CM3 target is an amount in dollars instead of "positive monthly CM3" (D-078) |

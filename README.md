@@ -1,5 +1,7 @@
 # WetNose Analytics
 
+[![CI](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/ci.yml)
+
 **Why a New York online pet supply store keeps growing without getting anywhere, and what to do about it.**
 
 Repeat orders drop sharply 4–6 months after the first purchase, each new customer costs more, and revenue
@@ -7,16 +9,20 @@ grows while profit declines. The project builds analytics from scratch, from raw
 to recommendations for leadership with the impact estimated in dollars.
 
 > Status: Phase 2. All three sources load into raw; staging, order economics, core marts and the exploratory analysis are ready.
-> Next: remaining marts and metric baselines.
+> The project runs on DuckDB; the move to BigQuery is next, then the remaining marts and metric baselines.
 
 ## First findings
 From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
 
-- **Growth without profit.** August–November 2026 against 2025: net revenue +28%, marketing spend +61%, new customers unchanged, CM3 −63% (−34% without November).
-- **Retention breaks in months 4–6.** 23.4% of a cohort orders in month 3 and 15.6% in month 6. Customers without an active subscription at the end of month 3 make up 58% of the drop, those who cancel one in months 4–6 another 27%.
+- **Growth without profit.** August–November 2026 against 2025: net revenue +28%, marketing spend +61%, new customers unchanged, so marketing per new customer rose from $32 to $51.
+  CM3 fell 63% as recorded and about 48% with orders of unknown cost counted at the average.
+- **Retention breaks in months 4–6, and earlier for newer cohorts.** 23.4% of a cohort orders in month 3 and 15.6% in month 6. Subscribers are 13% of customers and 42% of the drop, mostly those who cancel. Since the November 2025 cohort only 17.9% order in month 3, against 24.5% for August–October 2025.
 - **Late deliveries sit in one fulfillment center.** TX-CENTRAL is late on 36.4% of deliveries, the other two on 8–9%.
 - **14% of orders lose money.** Refunded orders carry 89% of that loss. Late orders are refunded in 39.5% of cases, on-time ones in 4.2%.
-- **Instagram and TikTok do not recover CAC in 180 days.** CM2 / CAC: Google 0.92, close to break-even; Instagram 0.60, TikTok 0.19.
+- **Instagram and TikTok do not recover CAC in 180 days.** CM2 / CAC: Google 0.92 (95% CI 0.81–1.02), close to break-even; Instagram 0.60 (0.50–0.70), TikTok 0.19 (0.01–0.34).
+
+![Orders, revenue and margin by month](docs/images/growth-and-margin.png)
+![Retention by cohort, first-order type and promo code](docs/images/retention.png)
 
 ## Project questions
 1. Where and for whom does retention fail in months 4–6?
@@ -53,10 +59,11 @@ flowchart LR
 | Layer | Tools |
 | --- | --- |
 | Loading | Python, dlt (incremental merge with a lookback window), GitHub Actions |
-| Warehouse | BigQuery (production), DuckDB (local and tests) |
+| Warehouse | DuckDB (local and tests), BigQuery (production, being set up) |
 | Transformation | dbt Core: staging → intermediate → marts, snapshots (SCD2) |
 | Data quality | dbt tests, source freshness, pytest |
-| Analysis | SQL, pandas/polars, ydata-profiling, lifelines, statsmodels, scikit-learn, LightGBM, SHAP, PyMC-Marketing |
+| Analysis | SQL, pandas, matplotlib, statsmodels, lifelines |
+| Planned for Phase 4 | scikit-learn, LightGBM, SHAP (churn risk), PyMC-Marketing (LTV, media mix) |
 | Engineering | uv, ruff, sqlfluff, pre-commit, CI on every PR |
 
 ## Repository layout
@@ -66,7 +73,7 @@ db/          store database access: read-only role, Row Level Security
 dbt/         models (staging, intermediate, marts), tests, macros, seeds, snapshots
 analysis/    notebooks, one per question
 app/         dashboard web app (Phase 6)
-docs/        charter, metrics, decision log, source audit, data quality report, stakeholder questions, ADRs, setup
+docs/        charter, metrics, decision log, source audit, data quality report, stakeholder questions, ADRs, setup, images
 tests/       loader tests and fixtures
 ```
 

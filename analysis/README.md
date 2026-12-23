@@ -13,6 +13,12 @@ uv run --group analysis jupyter nbconvert --to notebook --execute --inplace anal
 
 The `analysis` group is enough for the EDA. Notebooks with models (LTV, MMM, segmentation, churn risk) run with `--group modeling`, which includes `analysis` (D-069). Saved outputs hold aggregates only.
 
+Carried over from the EDA:
+
+- 01: why cohorts since November 2025 order less in M2–M3, with the same channel and subscription mix; segment shares follow D-077.
+- 05: CM3 as recorded and adjusted (D-076), refunds by delay, reason and fulfillment center.
+- 11: sample size and window of the pilot (O-005).
+
 | Notebook | Task | Charter question |
 | --- | --- | --- |
 | `00_eda.ipynb` | Exploratory analysis: trends and seasonality, order value and purchase intervals, unprofitable orders, channels, open data questions | All |
