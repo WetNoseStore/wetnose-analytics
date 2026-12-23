@@ -12,11 +12,11 @@ to recommendations for leadership with the impact estimated in dollars.
 ## First findings
 From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
 
-- **Growth without profit.** August–October 2026 against 2025: net revenue +26%, marketing spend +59%, CM3 −34%.
-- **Retention breaks in months 4–6.** 23.4% of a cohort orders in month 3 and 15.6% in month 6. Customers who never subscribed make up 72% of the drop.
+- **Growth without profit.** August–November 2026 against 2025: net revenue +28%, marketing spend +61%, new customers unchanged, CM3 −63% (−34% without November).
+- **Retention breaks in months 4–6.** 23.4% of a cohort orders in month 3 and 15.6% in month 6. Customers without an active subscription at the end of month 3 make up 58% of the drop, those who cancel one in months 4–6 another 27%.
 - **Late deliveries sit in one fulfillment center.** TX-CENTRAL is late on 36.4% of deliveries, the other two on 8–9%.
-- **14% of orders lose money.** Refunded orders carry 89% of that loss.
-- **Paid channels do not recover CAC in 180 days.** CM2 / CAC: Google 0.90, Instagram 0.58, TikTok 0.18.
+- **14% of orders lose money.** Refunded orders carry 89% of that loss. Late orders are refunded in 39.5% of cases, on-time ones in 4.2%.
+- **Instagram and TikTok do not recover CAC in 180 days.** CM2 / CAC: Google 0.92, close to break-even; Instagram 0.60, TikTok 0.19.
 
 ## Project questions
 1. Where and for whom does retention fail in months 4–6?

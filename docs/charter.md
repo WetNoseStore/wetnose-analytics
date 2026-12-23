@@ -200,5 +200,5 @@ Changes to scope, objectives, and timeline are recorded in this document (log be
 | Date | Version | Change |
 | --- | --- | --- |
 | 2026-12-19 | 1.0 | Initial version |
-| 2026-12-22 | 1.1 | Problem statement corrected after the EDA: revenue is not flat, it grew 26% year over year in August–October 2026 while CM3 fell 34% |
+| 2026-12-22 | 1.1 | Problem statement corrected after the EDA: revenue is not flat, it grew 28% year over year in August–November 2026 while CM3 fell 63% (34% without November) |
 | 2026-12-23 | 1.2 | Churned customer replaced with lapsed customer, 120 days confirmed (D-073) |

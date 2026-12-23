@@ -132,9 +132,9 @@ models:
               arguments:
                 values: [email, sms]
       - name: campaign_type
-        description: Flow or campaign type, e.g. `welcome`, `winback`.
+        description: "`flow` (triggered by customer behavior) or `blast` (sent to everyone)."
       - name: campaign_name
-        description: Campaign or flow step, e.g. `welcome_1`.
+        description: Campaign or flow step, e.g. `welcome_1`, `winback_1`.
       - name: related_order_id
         description: Order that triggered the message.
         data_tests:

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.7 · 2026-12-23 |
+| Version | 1.8 · 2026-12-23 |
 | Owner | Daria Natakhina |
 | Phase | 2, data quality and modeling |
 | Scope | Store database (Postgres), 18 tables, full load of 2026-12-21; support tickets, reviews, CRM events and the marketing workbook, load of 2026-12-22 |
@@ -168,6 +168,29 @@ orders still count for retention (D-057). What they did to the metrics, as recor
 With them AOV was $109.59, 40% too high; without them it is $78.04. GMV here is for whole orders; the
 $391,190 above covers only the large lines.
 
+**Prices and costs.** No outliers, so nothing is removed or capped (D-075). Each value is compared with the median of comparable orders
+([`cost_outliers`](../dbt/analyses/cost_outliers.sql)), valid orders without bulk orders:
+
+| Field | Rows | Median | 99th percentile | Maximum | Highest ratio to comparable orders | Above 2× |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unit price | 20,835 | $25.49 | $84.99 | $90.99 | 1.2 | 0 |
+| Unit cost | 20,835 | $9.74 | $34.65 | $37.91 | 1.2 | 0 |
+| Shipping cost | 11,343 | $10.71 | $67.64 | $133.53 | 2.5 | 62 |
+| Fulfillment cost | 11,437 | $2.95 | $6.50 | $9.10 | 2.0 | 0 |
+| Payment fee | 11,398 | $2.33 | $9.38 | $15.50 | 1.4 | 0 |
+| Return label | 1,464 | $5.32 | $39.59 | $50.81 | 2.2 | 3 |
+| Return handling | 1,537 | $2.20 | $2.80 | $3.40 | 1.6 | 0 |
+
+No value is negative or zero (return costs of 0 are valid and left out), above 4 times the usual level or below a quarter of it. 213 shipping costs
+(1.9%) have fewer than five comparable orders and are not compared. The largest values do not carry the findings
+([`large_values_impact`](../dbt/analyses/large_values_impact.sql)):
+
+| Scenario | CM2 per order | Unprofitable orders | Share of loss on refunded orders | CM2 per order, October and November 2026 |
+| --- | --- | --- | --- | --- |
+| As recorded | $17.68 | 14.0% | 88.6% | $18.34, $13.67 |
+| Order and return costs capped at the 99th percentile | $17.98 | 14.0% | 88.2% | $18.75, $14.33 |
+| Without the 1% highest and 1% lowest CM2 | $18.49 | 13.3% | 82.7% | $18.78, $15.18 |
+
 **Stock ledger.** Issued units differ from the order line on 265 of 21,443 lines (1.24%), all of them the
 large lines above. Stock was also issued for 313 lines that are duplicates by the order header.
 Inventory is out of scope (D-002).
@@ -319,6 +342,8 @@ uv run dbt show --profiles-dir . --select storage_data_quality --limit 100 --out
 uv run dbt show --profiles-dir . --select crm_open_delay --limit 100 --output json
 uv run dbt show --profiles-dir . --select marketing_data_quality --limit 100 --output json
 uv run dbt show --profiles-dir . --select staging_reconciliation --limit 100 --output json
+uv run dbt show --profiles-dir . --select cost_outliers --limit 100 --output json
+uv run dbt show --profiles-dir . --select large_values_impact --limit 100 --output json
 ```
 
 Row counts, key duplicates, null shares and date ranges for every table: `make profile`.
@@ -327,6 +352,7 @@ Row counts, key duplicates, null shares and date ranges for every table: `make p
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-23 | 1.8 | Prices and costs checked for outliers, none found (D-075) |
 | 2026-12-23 | 1.7 | Rule for deliveries of 25 days or more (D-074) |
 | 2026-12-22 | 1.6 | Open items checked in the EDA: missing costs, 2026-12-14, future signups, repeated subscriptions (D-070–D-072); long deliveries (O-021) |
 | 2026-12-22 | 1.5 | Cleaning result: rows and amounts before and after staging |
