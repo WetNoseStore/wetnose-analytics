@@ -3,7 +3,8 @@
 -- order_id is kept as recorded: some orders do not exist, the warn test in the YAML counts them (D-065).
 with
 
-source as (
+-- not named source: the export has a column source, and BigQuery would read it as the whole row
+reviews as (
     select * from {{ source('storage', 'reviews') }}
 ),
 
@@ -26,7 +27,7 @@ typed as (
         case when length(review_date) > 10 then {{ text_to_timestamp('review_date') }} end as reviewed_at,
         {{ text_to_local_date('review_date') }} as review_date,
         {{ text_to_timestamp('collected_at') }} as collected_at
-    from source
+    from reviews
 ),
 
 id_copies as (

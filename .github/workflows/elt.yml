@@ -35,10 +35,11 @@ jobs:
       SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET }}
       GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID }}
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-      DESTINATION__BIGQUERY__CREDENTIALS: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
       DESTINATION__BIGQUERY__LOCATION: ${{ vars.BQ_LOCATION || 'US' }}
       GCP_PROJECT: ${{ vars.GCP_PROJECT }}
       BQ_LOCATION: ${{ vars.BQ_LOCATION || 'US' }}
+      # one key file for dlt and dbt
+      GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/gcp-key.json
       GCP_KEYFILE_PATH: ${{ github.workspace }}/gcp-key.json
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +47,11 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+
+      - name: Write GCP key
+        env:
+          GCP_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+        run: printf '%s' "$GCP_KEY" > "$GCP_KEYFILE_PATH"
 
       - name: Load raw
         run: |
@@ -55,11 +61,6 @@ jobs:
             FLAGS="--full-refresh"
           fi
           uv run python -m ingestion.pipeline --source all $FLAGS
-
-      - name: Write GCP key for dbt
-        env:
-          GCP_KEY: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
-        run: printf '%s' "$GCP_KEY" > "$GCP_KEYFILE_PATH"
 
       - name: dbt source freshness
         working-directory: dbt

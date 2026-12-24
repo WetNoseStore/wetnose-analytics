@@ -21,7 +21,7 @@ SOURCES = ("postgres", "storage", "sheets")
 
 def destination(settings: Settings):
     if settings.destination == "bigquery":
-        # project, key and location come from DESTINATION__BIGQUERY__* (see .env.example)
+        # key file from GOOGLE_APPLICATION_CREDENTIALS, location from DESTINATION__BIGQUERY__LOCATION
         return dlt.destinations.bigquery()
     if settings.destination == "duckdb":
         settings.duckdb_path.parent.mkdir(parents=True, exist_ok=True)

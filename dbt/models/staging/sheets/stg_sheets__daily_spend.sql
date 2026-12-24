@@ -81,6 +81,7 @@ select
     clicks,
     -- unknown, not zero: the campaign did run that day (D-064)
     case when spend_issue is null then spend_usd end as spend_usd,
+    spend_usd as recorded_spend_usd,
     spend_issue,
     platform_reported_signups,
     platform_reported_revenue_usd

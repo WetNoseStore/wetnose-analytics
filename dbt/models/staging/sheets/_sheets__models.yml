@@ -35,7 +35,7 @@ models:
           config:
             where: channel_id is not null
       - dbt_utils.recency:
-          arguments: {datepart: day, field: spend_date, interval: 3}
+          arguments: {datepart: day, field: spend_date, interval: 3, ignore_time_component: true}
           config: {severity: warn}
     columns:
       - name: spend_date
@@ -62,6 +62,8 @@ models:
         data_tests:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0}
+      - name: recorded_spend_usd
+        description: Amount as recorded in the workbook, USD, before the D-064 rules. For the change history only, not for reporting.
       - name: spend_issue
         description: >
           Why the recorded amount is not used: `missing`, `negative` or `outlier` (above 4 times the campaign's

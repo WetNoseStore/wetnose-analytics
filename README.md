@@ -9,7 +9,7 @@ grows while profit declines. The project builds analytics from scratch, from raw
 to recommendations for leadership with the impact estimated in dollars.
 
 > Status: Phase 2. All three sources load into raw; staging, order economics, core marts and the exploratory analysis are ready.
-> The project runs on DuckDB; the move to BigQuery is next, then the remaining marts and metric baselines.
+> The models run on BigQuery and match DuckDB (D-081). Next: the daily scheduled load, then the remaining marts and metric baselines.
 
 ## First findings
 From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
@@ -59,7 +59,7 @@ flowchart LR
 | Layer | Tools |
 | --- | --- |
 | Loading | Python, dlt (incremental merge with a lookback window), GitHub Actions |
-| Warehouse | DuckDB (local and tests), BigQuery (production, being set up) |
+| Warehouse | DuckDB (local and tests), BigQuery (production) |
 | Transformation | dbt Core: staging → intermediate → marts, snapshots (SCD2) |
 | Data quality | dbt tests, source freshness, pytest |
 | Analysis | SQL, pandas, matplotlib, statsmodels, lifelines |
@@ -85,4 +85,4 @@ make elt                # sources → raw (local DuckDB by default)
 make dbt                # dbt models and tests
 make profile            # raw-layer profile: rows, duplicate keys, nulls, date ranges
 ```
-Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh, once the BigQuery project is configured; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).
+Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh, once its secrets are set; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).

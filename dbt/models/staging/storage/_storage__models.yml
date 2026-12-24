@@ -56,7 +56,7 @@ models:
       it can contain personal data.
     data_tests:
       - dbt_utils.recency:
-          arguments: {datepart: day, field: review_date, interval: 7}
+          arguments: {datepart: day, field: review_date, interval: 7, ignore_time_component: true}
           config: {severity: warn}
     columns:
       - name: review_id

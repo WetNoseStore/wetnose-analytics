@@ -1,0 +1,26 @@
+version: 2
+
+# The marketing workbook is replaced on every load, so a corrected amount would change past CAC without a trace.
+snapshots:
+  - name: snp_sheets__daily_spend
+    description: >
+      SCD2 history of recorded ad spend. One row per day, channel and campaign per detected change
+      (D-068, D-082). A key with more than one version was corrected in the workbook.
+    columns:
+      - name: spend_date
+        description: Spend date.
+        data_tests: [not_null]
+      - name: channel_id
+        description: Channel; 99 when the channel is unknown.
+        data_tests: [not_null]
+      - name: campaign
+        description: Campaign.
+        data_tests: [not_null]
+      - name: recorded_spend_usd
+        description: Amount as recorded in the workbook, USD, before the D-064 rules.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [spend_date, channel_id, campaign]
+          config:
+            where: dbt_valid_to is null
