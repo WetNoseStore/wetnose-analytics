@@ -40,12 +40,24 @@ def build_source(name: str, settings: Settings, full_refresh: bool):
 
         if settings.local_files_dir:
             reader = sf.local_reader(settings.local_files_dir)
-        elif settings.supabase_url and settings.supabase_key:
-            reader = sf.supabase_reader(
-                settings.supabase_url, settings.supabase_key, settings.supabase_bucket
-            )
         else:
-            raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, or LOCAL_FILES_DIR, are required")
+            if not (
+                settings.supabase_url
+                and settings.supabase_publishable_key
+                and settings.supabase_etl_email
+                and settings.supabase_etl_password
+            ):
+                raise SystemExit(
+                    "SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_ETL_EMAIL and SUPABASE_ETL_PASSWORD, "
+                    "or LOCAL_FILES_DIR, are required"
+                )
+            reader = sf.supabase_reader(
+                settings.supabase_url,
+                settings.supabase_publishable_key,
+                settings.supabase_etl_email,
+                settings.supabase_etl_password,
+                settings.supabase_bucket,
+            )
         return sf.storage_source(reader)
 
     if name == "sheets":

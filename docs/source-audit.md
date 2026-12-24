@@ -30,7 +30,7 @@ cannot be computed as defined, and one defect in the existing models was found a
 | 4 | CRM events cover only customers with marketing consent (~88%); no consent or suppression list is exported | Incremental lift: recipients vs non-recipients is confounded with consent | Holdout in the pilot (D-023) or a consent export ([O-012](decision-log.md#open-decisions)) |
 | 5 | In `daily_spend` a missing day and a paused campaign look the same | Spend, CAC, CM3 | Days filled only when `campaign_events` shows the campaign live ([D-064](decision-log.md#data-modeling)) |
 | 6 | File-source freshness is measured on `_loaded_at`, i.e. load time: a stale upstream file passes | Silent staleness of tickets, reviews, CRM, spend | Recency tests on business timestamps in staging ([D-066](decision-log.md#data-modeling)) |
-| 7 | Storage is read with the Supabase service-role key (full project admin) | Security: the pipeline can write and delete in the store project | Dedicated read-only user for the bucket, before the scheduled load ([D-079](decision-log.md#data-loading-and-security)) |
+| 7 | Storage was read with the Supabase service-role key (full project admin) | Security: the pipeline could write and delete in the store project | Done: dedicated read-only user for the bucket ([D-079](decision-log.md#data-loading-and-security)) |
 | 8 | 2026-12-14: about 6.5 overnight hours of store activity are missing after an upstream outage, not backfilled | Daily series, anomaly baselines | Day flagged as partial, not imputed ([D-038](decision-log.md#data-modeling)) |
 
 ## 2. Source inventory
@@ -38,7 +38,7 @@ cannot be computed as defined, and one defect in the existing models was found a
 | Source | System and content | Business owner | Access | Raw dataset | Load | Upstream refresh (UTC) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Store database | Supabase Postgres, schema `public`: customers, catalog, orders, payments, returns, subscriptions, fulfillment centers, inventory, purchasing | Head of Operations (orders, fulfillment, returns, inventory); CMO (signup channel, promo codes); CRM Manager (subscriptions); Finance (costs). System owner: Engineering | Read-only role `analytics_reader` via Session pooler; secret `ANALYTICS_DB_URI` ([Setup](setup.md#read-only-postgres-role)) | `raw_postgres`, native types | dlt `sql_table`: replace or merge with lookback ([ADR 0003](decisions/0003-load-strategies.md)) | Daily batch from 13:23, catches up to 7 missed days |
-| File exports | Supabase Storage, private bucket `wn_support`: helpdesk tickets, reviews, ESP event log | Head of Operations (tickets); CRM Manager (reviews, CRM events) | Supabase service-role key `SUPABASE_SERVICE_ROLE_KEY` (to be replaced, D-079) | `raw_storage`, all business columns as text ([ADR 0002](decisions/0002-raw-as-text.md)) | Whole file, replace | Tickets and reviews with the store batch (13:23); CRM 14:07 |
+| File exports | Supabase Storage, private bucket `wn_support`: helpdesk tickets, reviews, ESP event log | Head of Operations (tickets); CRM Manager (reviews, CRM events) | Read-only Supabase Auth user, one bucket ([D-079](decision-log.md#data-loading-and-security)) | `raw_storage`, all business columns as text ([ADR 0002](decisions/0002-raw-as-text.md)) | Whole file, replace | Tickets and reviews with the store batch (13:23); CRM 14:07 |
 | Marketing workbook | Google Sheets, tabs `channels`, `daily_spend`, `campaign_events` | CMO | Service account with Viewer access; `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | `raw_sheets`, cell values as text (D-060) | Whole tab, replace | 13:53 |
 
 All upstream refreshes finish by about 14:10 UTC. ELT runs at 14:45 UTC, full raw reload on Sundays
@@ -230,7 +230,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | G-06 | Refunds above the amount paid (30) | Refunds, CM1 | Recording errors, capped at the price paid | Finance | D-058 |
 | G-07 | CRM consent not exported | Incremental lift | Pilot holdout or consent export | CRM Manager | O-012 |
 | G-08 | Load-time freshness on file sources | All file sources | Recency tests on business timestamps | Analysis owner | D-066 |
-| G-09 | Service-role key for Storage | Security | Dedicated read-only user for the bucket | Engineering | D-079 |
+| G-09 | Service-role key for Storage | Security | Fixed: dedicated read-only user for the bucket | Engineering | D-079 |
 | G-10 | Time zone of text timestamps not documented | CRM timing, ticket timing, day boundaries | Checked against signups and orders: UTC | CRM Manager, Head of Operations | D-062 |
 | G-11 | 2026-12-14 partial day | Daily series | Flag, exclude from daily baselines | Analysis owner | D-038 |
 | G-12 | Short history for 12-month LTV and uneven channel start dates | LTV, channel comparisons | Model-based LTV for young cohorts; compare channels on matched cohort months | Analysis owner | Charter §12 |

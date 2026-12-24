@@ -32,7 +32,9 @@ class Settings:
     duckdb_path: Path
     db_uri: str
     supabase_url: str
-    supabase_key: str
+    supabase_publishable_key: str
+    supabase_etl_email: str
+    supabase_etl_password: str
     supabase_bucket: str
     local_files_dir: str  # if set, files are read from this folder instead of Supabase Storage
     google_sheet_id: str
@@ -46,7 +48,9 @@ class Settings:
             duckdb_path=Path(_env("DUCKDB_PATH") or DEFAULT_DUCKDB_PATH),
             db_uri=normalize_pg_uri(_env("ANALYTICS_DB_URI") or _env("DB_URI")),
             supabase_url=_env("SUPABASE_URL"),
-            supabase_key=_env("SUPABASE_SERVICE_ROLE_KEY"),
+            supabase_publishable_key=_env("SUPABASE_PUBLISHABLE_KEY"),
+            supabase_etl_email=_env("SUPABASE_ETL_EMAIL"),
+            supabase_etl_password=_env("SUPABASE_ETL_PASSWORD"),
             supabase_bucket=_env("SUPABASE_BUCKET") or "wn_support",
             local_files_dir=_env("LOCAL_FILES_DIR"),
             google_sheet_id=_env("GOOGLE_SHEET_ID"),

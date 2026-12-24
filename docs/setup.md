@@ -28,6 +28,13 @@ The table owner and `service_role` bypass RLS. A client that uses the `anon` key
 
 Connection string via the Session pooler with this user -> secret `ANALYTICS_DB_URI`.
 
+## Read-only Storage user
+The file exports are read by a Supabase Auth user that can only read the `wn_support` bucket (D-079):
+1. Authentication -> Users -> Add user -> Create new user: email, long random password, Auto Confirm User on.
+2. Copy its UID into [`db/storage_reader.sql`](../db/storage_reader.sql) and run the script in the SQL Editor.
+   The result lists all policies on `storage.objects`: none may allow this user to write or delete.
+3. Set `SUPABASE_PUBLISHABLE_KEY` (Project Settings -> API Keys), `SUPABASE_ETL_EMAIL` and `SUPABASE_ETL_PASSWORD`.
+
 ## BigQuery
 1. Create a Google Cloud project with billing enabled. The [sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox) is not enough: it has no DML,
    which `merge` loads and dbt snapshots need, and its tables expire after 60 days.
@@ -39,8 +46,7 @@ Connection string via the Session pooler with this user -> secret `ANALYTICS_DB_
    - Billing -> Budgets & alerts: a $5 monthly [budget](https://docs.cloud.google.com/billing/docs/how-to/budgets) with email alerts, Promotional credits excluded. An alerts-only budget notifies but does not stop spending.
    - IAM & Admin -> Quotas & System Limits -> BigQuery API: lower [Query usage per day](https://docs.cloud.google.com/bigquery/docs/custom-quotas)
      from the default 200 TiB to 0.1 TiB. During the Free Trial quotas cannot be changed, so upgrade the account first. The limit is approximate and resets at midnight Pacific Time.
-5. Replace the service-role Storage key with the read-only user ([D-079](decision-log.md#data-loading-and-security)).
-6. Set the secrets and variables below. `GCP_PROJECT` goes last: the scheduled load is skipped until it is set.
+5. Set the secrets and variables below. `GCP_PROJECT` goes last: the scheduled load is skipped until it is set.
 
 Local run against BigQuery (BigQuery variables in `.env`, `DESTINATION` stays `duckdb`):
 
@@ -54,7 +60,7 @@ To compare the two warehouses, load both on the same day (DuckDB with `--full-re
 [`warehouse_reconciliation`](../dbt/analyses/warehouse_reconciliation.sql) on `dev` and `prod`.
 
 ## GitHub
-Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GCP_SERVICE_ACCOUNT_JSON`.
+Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_ETL_EMAIL`, `SUPABASE_ETL_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `GCP_SERVICE_ACCOUNT_JSON`.
 Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `GOOGLE_SHEET_ID`.
 The Google Sheets service account needs Viewer access to the spreadsheet.
 

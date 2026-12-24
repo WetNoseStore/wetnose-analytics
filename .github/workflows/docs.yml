@@ -37,9 +37,7 @@ jobs:
         run: |
           uv run dbt deps
           uv run dbt run-operation create_source_stubs --profiles-dir .
-          uv run dbt seed --profiles-dir .
-          uv run dbt snapshot --profiles-dir .
-          uv run dbt run --empty --profiles-dir .
+          uv run dbt build --empty --exclude-resource-type test --exclude-resource-type unit_test --profiles-dir .
           uv run dbt docs generate --static --profiles-dir .
           mkdir -p site
           cp target/static_index.html site/index.html

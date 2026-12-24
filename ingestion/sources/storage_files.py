@@ -41,10 +41,12 @@ def local_reader(folder: str) -> Reader:
     return read
 
 
-def supabase_reader(url: str, key: str, bucket: str) -> Reader:
+def supabase_reader(url: str, publishable_key: str, email: str, password: str, bucket: str) -> Reader:
     from supabase import create_client
 
-    client = create_client(url, key)
+    # a user that can only read this bucket (db/storage_reader.sql), not the service-role key (D-079)
+    client = create_client(url, publishable_key)
+    client.auth.sign_in_with_password({"email": email, "password": password})
 
     def read(spec: FileSpec) -> bytes:
         return client.storage.from_(bucket).download(spec.filename)
