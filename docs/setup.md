@@ -64,6 +64,9 @@ Secrets: `ANALYTICS_DB_URI`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABA
 Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `GOOGLE_SHEET_ID`.
 The Google Sheets service account needs Viewer access to the spreadsheet.
 
+The scheduled run starts at 14:45 UTC or later: GitHub delays scheduled jobs under load. In a public repository GitHub
+disables the schedule after 60 days without repository activity; re-enable it in Actions -> ELT -> Enable workflow.
+
 ## dbt documentation (GitHub Pages)
 Site: <https://wetnosestore.github.io/wetnose-analytics/> — model and column descriptions, tests,
 compiled SQL and the lineage graph.

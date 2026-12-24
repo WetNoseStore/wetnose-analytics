@@ -1,6 +1,7 @@
 # WetNose Analytics
 
 [![CI](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/ci.yml)
+[![ELT](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/elt.yml/badge.svg)](https://github.com/WetNoseStore/wetnose-analytics/actions/workflows/elt.yml)
 
 **Why a New York online pet supply store keeps growing without getting anywhere, and what to do about it.**
 
@@ -10,8 +11,8 @@ to recommendations for leadership with the impact estimated in dollars.
 
 **[Data documentation](https://wetnosestore.github.io/wetnose-analytics/)**: every table and column, tests, SQL and the lineage graph.
 
-> Status: Phase 2. All three sources load into raw; staging, order economics, core marts and the exploratory analysis are ready.
-> The models run on BigQuery and match DuckDB ([D-081](docs/decision-log.md#data-loading-and-security)). Next: the daily scheduled load, then the remaining marts and metric baselines.
+> Status: Phase 2. All three sources load into BigQuery daily; staging, order economics, core marts and the exploratory analysis are ready.
+> BigQuery and DuckDB results are reconciled ([D-081](docs/decision-log.md#data-loading-and-security)). Next: the remaining marts and metric baselines.
 
 ## First findings
 From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
@@ -87,4 +88,4 @@ make elt                # sources → raw (local DuckDB by default)
 make dbt                # dbt models and tests
 make profile            # raw-layer profile: rows, duplicate keys, nulls, date ranges
 ```
-Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh, once its secrets are set; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).
+Production schedule: [`.github/workflows/elt.yml`](.github/workflows/elt.yml), daily after the sources refresh; CI on every PR: [`ci.yml`](.github/workflows/ci.yml).
