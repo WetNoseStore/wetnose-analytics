@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Version | 1.3 · 2026-12-22 |
+| Version | 1.4 · 2026-12-23 |
 | Owner | Daria Natakhina |
 | Phase | 1, framing and data ingestion |
 | Related documents | [Charter](charter.md) · [Metrics dictionary](metrics.md) · [Decision log](decision-log.md) · [Data quality report](data-quality-report.md) · [ADRs](decisions/) |
@@ -235,7 +235,7 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | G-11 | 2026-12-14 partial day | Daily series | Flag, exclude from daily baselines | Analysis owner | D-038 |
 | G-12 | Short history for 12-month LTV and uneven channel start dates | LTV, channel comparisons | Model-based LTV for young cohorts; compare channels on matched cohort months | Analysis owner | Charter §12 |
 | G-13 | Review self-selection | Average review rating | Interpret trends and differences only | Analysis owner | — |
-| G-14 | Files and the marketing workbook keep no version history: a later correction replaces the old value | Spend, CAC | Change history of ad spend with the move to BigQuery | Analysis owner | D-068 |
+| G-14 | Files and the marketing workbook keep no version history: a later correction replaces the old value | Spend, CAC | Fixed for ad spend: snapshot `snp_sheets__daily_spend` | Analysis owner | D-068, D-082 |
 
 ## 8. Actions
 
@@ -249,12 +249,13 @@ or cleaning rule), Proxy (definition approximated), Gap (cannot be computed as d
 | A-6 | One-off reconciliation of `int_orders__economics` CM2 with the source view `order_economics` | 2 | Open |
 | A-7 | [Data quality report](data-quality-report.md): every issue in §3 with its measured share and the rule applied | 2 | Done for all three sources (D-049) |
 | A-8 | Request from owners: consent export, `shipped_at` | 1–2 | Open (O-012, O-013) |
-| A-9 | Snapshot of ad spend with the move to BigQuery | 2 | Planned (D-068) |
+| A-9 | Snapshot of ad spend | 2 | Done (D-082) |
 
 ## Changelog
 
 | Date | Version | Change |
 | --- | --- | --- |
+| 2026-12-23 | 1.4 | Read-only Storage user (D-079), change history of ad spend (D-082) |
 | 2026-12-22 | 1.3 | File version history: gap G-14, action A-9 (D-068) |
 | 2026-12-22 | 1.2 | Staging for file exports and the workbook, recency tests (D-066) |
 | 2026-12-22 | 1.1 | Measured volumes for all sources; Google Sheets is the source of ad spend (D-064) |

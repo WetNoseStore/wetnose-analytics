@@ -65,7 +65,7 @@ Variables: `GCP_PROJECT`, `BQ_LOCATION` (US), `SUPABASE_BUCKET` (wn_support), `G
 The Google Sheets service account needs Viewer access to the spreadsheet.
 
 ## dbt documentation (GitHub Pages)
-Site: `https://<github-user>.github.io/wetnose-analytics/` — model and column descriptions, tests,
+Site: <https://wetnosestore.github.io/wetnose-analytics/> — model and column descriptions, tests,
 compiled SQL and the lineage graph.
 
 - Built by [`docs.yml`](../.github/workflows/docs.yml) on every push to `main` that touches `dbt/`, or manually

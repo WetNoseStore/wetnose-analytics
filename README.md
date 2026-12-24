@@ -8,8 +8,10 @@ Repeat orders drop sharply 4–6 months after the first purchase, each new custo
 grows while profit declines. The project builds analytics from scratch, from raw data in three sources
 to recommendations for leadership with the impact estimated in dollars.
 
+**[Data documentation](https://wetnosestore.github.io/wetnose-analytics/)**: every table and column, tests, SQL and the lineage graph.
+
 > Status: Phase 2. All three sources load into raw; staging, order economics, core marts and the exploratory analysis are ready.
-> The models run on BigQuery and match DuckDB (D-081). Next: the daily scheduled load, then the remaining marts and metric baselines.
+> The models run on BigQuery and match DuckDB ([D-081](docs/decision-log.md#data-loading-and-security)). Next: the daily scheduled load, then the remaining marts and metric baselines.
 
 ## First findings
 From the [exploratory analysis](analysis/00_eda.ipynb), orders through 2026-12-21. These are associations; causes are tested next.
@@ -69,7 +71,7 @@ flowchart LR
 ## Repository layout
 ```
 ingestion/   source loaders into raw (dlt)
-db/          store database access: read-only role, Row Level Security
+db/          read-only access to the store: database role, Row Level Security, Storage policy
 dbt/         models (staging, intermediate, marts), tests, macros, seeds, snapshots
 analysis/    notebooks, one per question
 app/         dashboard web app (Phase 6)
